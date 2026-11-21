@@ -9,6 +9,7 @@ DialogCoordinatorMixin：设置/归档/日历/历史/统计/快捷键六个对�
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 from PySide6.QtCore import QTimer
 
