@@ -997,16 +997,16 @@ class BoardViewRefreshTest(unittest.TestCase):
         """标题双击经子类覆写进入重命名（替代实例 monkeypatch）"""
         from PySide6.QtCore import QEvent, QPointF, Qt
         from PySide6.QtGui import QMouseEvent
-        import app.views.board_view as bv
+        import app.views.list_header as lh
         header = self.view._columns[0]._header
         dbl = QMouseEvent(QEvent.Type.MouseButtonDblClick, QPointF(10, 5),
                           Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
         try:
             header._title_label.mouseDoubleClickEvent(dbl)
-            self.assertIsNotNone(bv._ACTIVE_RENAME)
+            self.assertIsNotNone(lh._ACTIVE_RENAME)
         finally:
-            bv.finish_active_rename(cancel=True)
-        self.assertIsNone(bv._ACTIVE_RENAME)
+            lh.finish_active_rename(cancel=True)
+        self.assertIsNone(lh._ACTIVE_RENAME)
 
     def test_rename_filter_installed_only_while_editing(self):
         """全局事件过滤器仅在重命名编辑器存在期间安装
@@ -1014,16 +1014,16 @@ class BoardViewRefreshTest(unittest.TestCase):
         常态挂载会让全应用每个事件都过一遍 Python（实测 +23µs/事件），
         故按需装卸；本测试锁住该行为，防止改回常驻安装。
         """
-        import app.views.board_view as bv
+        import app.views.list_header as lh
         self.assertFalse(self.view._rename_filter_installed)
         header = self.view._columns[0]._header
         header._start_rename()
         try:
-            self.assertIsNotNone(bv._ACTIVE_RENAME)
+            self.assertIsNotNone(lh._ACTIVE_RENAME)
             self.assertTrue(self.view._rename_filter_installed)
         finally:
-            bv.finish_active_rename(cancel=True)
-        self.assertIsNone(bv._ACTIVE_RENAME)
+            lh.finish_active_rename(cancel=True)
+        self.assertIsNone(lh._ACTIVE_RENAME)
         self.assertFalse(self.view._rename_filter_installed)
 
     def test_refresh_same_order_skips_column_reinsert(self):

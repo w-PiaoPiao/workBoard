@@ -72,7 +72,23 @@ from app.models.board import (
 )
 from app.views import motion, tokens
 # A-4/4.1：皮肤取值与整块 QSS 拆到独立模块（纯移动，名字不变）
+from app.views import list_header as _list_header_mod   # _list_header_mod._ACTIVE_RENAME 是可变全局，经模块属性访问才跟随更新
+from app.views.list_header import (   # noqa: F401 — 列头族经此处被测试/下游引用
+    ListHeader,
+    _RenameEdit,
+    _TitleLabel,
+    _sync_rename_filter,
+    finish_active_rename,
+)
+from app.views.toolbar import (   # noqa: F401 — 按钮族经此处被 BoardView 使用
+    _CalendarIconButton,
+    _ElidedButton,
+    _GearButton,
+    _HeaderMenuButton,
+    _ThemeToggleButton,
+)
 from app.views.board_common import (   # noqa: F401 — 通用助手经全文件使用
+    _begin_list_drag,
     _MAX_WIDGET_H,
     _clear_layout_recursive,
     _decode_mime_id,
@@ -120,603 +136,6 @@ MIME_CARDS = "application/x-petboard-cards"
 
 
 
-def _begin_list_drag(source: QWidget, board_list: BoardList) -> None:
-    """启动整列拖拽：限高缩略拖影 + MIME_LIST 携带列表 id
-
-    列头与列身（空白处）共用同一入口：两处都是"搬走整列"的手势，只是一处
-    从标题抓、一处从列内空白抓。
-
-    拖影不再 grab() 整列：几百卡的长列位图可达数 MB 且每次起拖都现截，
-    低配机上起拖有顿挫感。改为"列头截图 + 限高灰底"的缩略 ghost——
-    拖拽要传达的只是"这一列正在移动"，卡片明细本来就看不见（半透明）。
-    """
-    mime = QMimeData()
-    mime.setData(MIME_LIST, board_list.id.encode("utf-8"))
-    drag = QDrag(source)
-    drag.setMimeData(mime)
-    max_h = AppConfig.LIST_DRAG_GHOST_MAX_H
-    pixmap = source.grab()
-    if pixmap.height() > max_h:
-        # 列头原样保留，其余以圆角灰底补足到 max_h：视觉上是"缩短的列"
-        header = getattr(source, "_header", None)
-        header_h = header.height() if header is not None else 0
-        header_h = min(max(header_h, 0), max_h)
-        ghost = QPixmap(pixmap.width(), max_h)
-        ghost.fill(Qt.transparent)
-        painter = QPainter(ghost)
-        painter.setRenderHint(QPainter.Antialiasing)
-        if header_h > 0:
-            painter.drawPixmap(0, 0,
-                               pixmap.copy(0, 0, pixmap.width(), header_h))
-        body = QRect(0, header_h, pixmap.width(), max_h - header_h)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(to_qcolor(AppTheme.colors()["mask_hover"]))
-        painter.drawRoundedRect(body.adjusted(4, 2, -4, -4), 8, 8)
-        painter.end()
-        pixmap = ghost
-    drag.setPixmap(pixmap)
-    drag.setHotSpot(QPoint(pixmap.width() // 2, min(20, pixmap.height() // 2)))
-    drag.exec(Qt.MoveAction)
-
-
-class _TitleLabel(QLabel):
-    """列表标题标签：双击进入重命名（子类覆写，替代实例 monkeypatch）"""
-
-    def __init__(self, text: str, header: "ListHeader", parent=None):
-        super().__init__(text, parent)
-        # 列名同样可含 "<"（导入直通）：按纯文本渲染（E-04）
-        self.setTextFormat(Qt.PlainText)
-        self._header = header
-
-    def mouseDoubleClickEvent(self, event) -> None:
-        col = self._header.parent()
-        if isinstance(col, ListColumn) and col.is_collapsed():
-            return   # 折叠态首次单击已展开，双击不再弹重命名编辑框
-        self._header._start_rename(event)
-
-
-class ListHeader(QWidget):
-    """列表头部：标题（双击重命名）+ 计数 + "⋯"菜单（重命名/删除）"""
-
-    signal_title_changed = Signal(str, str)   # list_id, new_title
-    signal_delete_requested = Signal(str)     # list_id
-    signal_fund_watch = Signal(str, bool)     # list_id, enabled 资金分配监视
-    signal_fund_export = Signal(str)          # list_id 导出资金记录 Excel
-    signal_duplicate_requested = Signal(str)  # list_id（复制列表含卡片）
-    signal_batch_archive = Signal(str)        # list_id（已完成列：批量归档）
-
-    def __init__(self, board_list: BoardList, parent=None):
-        super().__init__(parent)
-        self._lst = board_list
-        self._drag_press_pos: QPoint | None = None   # 整列拖拽起点（None=未按下）
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 8, 10, 6)
-        layout.setSpacing(6)
-
-        # 列头色点已移除：它取的是 `crc32(list_id) % 7`——跨进程稳定，
-        # 但**没有任何含义**。用户会合理地把它读成状态（蓝=待办/橙=进行中/
-        # 绿=完成），而实际上删掉一列再新建同名列就会换色。一个稳定的假
-        # 信号比没有信号更糟：它会被当真。列头的信息量由标题与计数徽章承担。
-
-        # 资金分配监视泳道徽记（启用监视的列才显示）
-        self._fund_mark = QLabel("💰")
-        self._fund_mark.setToolTip(tr("资金分配监视泳道"))
-        self._fund_mark.setVisible(board_list.fund_watch)
-        layout.addWidget(self._fund_mark)
-
-        self._title_label = _TitleLabel(board_list.title, self)
-        self._title_label.setObjectName("listTitle")
-        layout.addWidget(self._title_label, 1)
-
-        self._count_label = QLabel()
-        self._count_label.setObjectName("listCount")
-        layout.addWidget(self._count_label)
-
-        self._collapse_btn = QPushButton("▾")
-        self._collapse_btn.setObjectName("listCollapseBtn")
-        self._collapse_btn.setFixedSize(24, 24)
-        self._collapse_btn.setCursor(Qt.PointingHandCursor)
-        self._collapse_btn.setToolTip(tr("折叠 / 展开列表"))
-        self._collapse_btn.clicked.connect(self._on_collapse_clicked)
-        layout.addWidget(self._collapse_btn)
-
-        self._menu_btn = _HeaderMenuButton(self)
-        self._menu_btn.setToolTip(tr("列表操作"))
-        self._menu_btn.clicked.connect(self._show_menu)
-        layout.addWidget(self._menu_btn)
-        # 不隐藏、只"幽灵化"：布局空间常驻，悬停才点亮，避免列头高度闪动
-
-        # 列表操作菜单
-        self._menu = QMenu(self)
-        self._act_rename = QAction(tr("重命名"), self._menu)
-        self._act_duplicate = QAction(tr("复制列表（含卡片）"), self._menu)
-        self._act_delete = QAction(tr("删除列表"), self._menu)
-        self._act_fund_watch = QAction(tr("资金分配监视"), self._menu)
-        self._act_fund_watch.setCheckable(True)
-        self._act_fund_watch.setChecked(board_list.fund_watch)
-        # 导出 Excel（仅资金监视泳道可见）
-        self._act_fund_export = QAction(tr("导出 Excel…"), self._menu)
-        self._act_fund_export.setVisible(board_list.fund_watch)
-        # 批量归档（仅「已完成」列可见）：勾选要归档的卡片一次清走。
-        # 列名判定与卡片徽标同口径（见 is_done_list_title），列改名后自动跟随。
-        self._act_batch_archive = QAction(tr("批量归档…"), self._menu)
-        self._act_batch_archive.setVisible(_is_done_list(board_list.title))
-        self._menu.addAction(self._act_rename)
-        self._menu.addAction(self._act_duplicate)
-        self._menu.addAction(self._act_batch_archive)
-        self._menu.addSeparator()
-        self._menu.addAction(self._act_fund_watch)
-        self._menu.addAction(self._act_fund_export)
-        self._menu.addAction(self._act_delete)
-        self._act_rename.triggered.connect(self._start_rename)
-        self._act_duplicate.triggered.connect(
-            lambda: self.signal_duplicate_requested.emit(self._lst.id))
-        self._act_batch_archive.triggered.connect(
-            lambda: self.signal_batch_archive.emit(self._lst.id))
-        self._act_delete.triggered.connect(
-            lambda: self.signal_delete_requested.emit(self._lst.id))
-        self._act_fund_watch.toggled.connect(self._on_fund_watch_toggled)
-        self._act_fund_export.triggered.connect(
-            lambda: self.signal_fund_export.emit(self._lst.id))
-        # 菜单关闭后按光标实际位置决定是否保持点亮（避免菜单开着时误熄灭）
-        self._menu.aboutToHide.connect(
-            lambda: self._menu_btn.set_active(self.underMouse()))
-
-    def _on_fund_watch_toggled(self, checked: bool) -> None:
-        self._fund_mark.setVisible(checked)
-        self.signal_fund_watch.emit(self._lst.id, checked)
-
-    def _show_menu(self) -> None:
-        _popup_menu(self._menu, self._menu_btn.mapToGlobal(
-            QPoint(0, self._menu_btn.height() + 2)))
-
-    def _on_collapse_clicked(self) -> None:
-        col = self.parent()
-        if isinstance(col, ListColumn):
-            col.toggle_collapsed()
-
-    def enterEvent(self, event) -> None:
-        """悬停列头点亮"⋯"菜单按钮"""
-        self._menu_btn.set_active(True)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:
-        # 菜单用 exec() 弹出（阻塞）期间光标已离开列头，此时不能熄灭"⋯"，
-        # 否则菜单还开着按钮却灭了。QMenu 无 isOpen()（Qt6 只此一处判据是
-        # isVisible），调用不存在的 API 会抛 AttributeError——而展开列时列头
-        # 会因位置变化收到 Leave，异常直接从 setVisible 逸出并截断状态同步，
-        # 表现为"展开后添加卡片按钮不见了"。
-        if not self._menu.isVisible():
-            self._menu_btn.set_active(False)
-        super().leaveEvent(event)
-
-    def set_collapsed_mark(self, collapsed: bool) -> None:
-        """折叠态箭头：▸ 折叠 / ▾ 展开；折叠态加深颜色便于发现展开入口
-
-        颜色由 QSS 的动态属性选择器 [collapsed="true"] 决定，不再逐次
-        重设样式表（列头在展开/折叠时会同步收到 Leave，样式表重设会拖长
-        这条同步路径）。
-        """
-        self._collapse_btn.setText("▸" if collapsed else "▾")
-        _set_prop(self._collapse_btn, "collapsed", bool(collapsed))
-
-    def update_count(self, n: int, total: int | None = None) -> None:
-        """列头计数：过滤态显示「命中/总数」，避免被误读成"卡片丢了" """
-        self._count_label.setText(f"{n}/{total}" if total is not None
-                                  and total != n else str(n))
-
-    def set_list(self, board_list: BoardList) -> None:
-        """增量刷新：重指向模型对象并同步标题文本"""
-        self._lst = board_list
-        self._title_label.setText(board_list.title)
-        # 资金监视标记与菜单勾选随模型同步（setChecked 同值不触发 toggled，
-        # 不会与 _on_fund_watch_toggled 成环）
-        self._fund_mark.setVisible(board_list.fund_watch)
-        self._act_fund_watch.setChecked(board_list.fund_watch)
-        self._act_fund_export.setVisible(board_list.fund_watch)
-        # 列改名可能进入/离开「已完成」列：批量归档入口随之显隐
-        self._act_batch_archive.setVisible(_is_done_list(board_list.title))
-
-    def reapply_theme(self) -> None:
-        """主题切换后同步头部状态（配色由看板级样式表统一下发）
-
-        列头要**显式重绘**：`#listTitle` 的颜色只写在父级（BoardView）的
-        样式表里，Qt 只保证父级重绘，子标签不一定会被重画——皮肤切到
-        深底（终端）时列头标题会留着上一个皮肤的近黑字。
-        """
-        self.update()
-        col = self.parent()
-        self.set_collapsed_mark(
-            col.is_collapsed() if isinstance(col, ListColumn) else False)
-        self._menu_btn.reapply()
-
-    def retexts(self) -> None:
-        """语言切换：刷新列头菜单与提示文案"""
-        self._act_rename.setText(tr("重命名"))
-        self._act_delete.setText(tr("删除列表"))
-        self._act_duplicate.setText(tr("复制列表（含卡片）"))
-        self._act_batch_archive.setText(tr("批量归档…"))
-        self._act_fund_watch.setText(tr("资金分配监视"))
-        self._act_fund_export.setText(tr("导出 Excel…"))
-        self._fund_mark.setToolTip(tr("资金分配监视泳道"))
-        self._collapse_btn.setToolTip(tr("折叠 / 展开列表"))
-        self._menu_btn.setToolTip(tr("列表操作"))
-
-    def _start_rename(self, event=None) -> None:
-        # 双击标题/按钮传入 QMouseEvent；QAction.triggered 传入 False(bool)
-        if isinstance(event, QMouseEvent) and event.button() != Qt.LeftButton:
-            return
-        finish_active_rename(cancel=True)   # 全局同时只有一个重命名编辑器
-        edit = _RenameEdit(self)
-        edit.setGeometry(self._title_label.rect())
-        edit.selectAll()
-        edit.installEventFilter(self)
-        global _ACTIVE_RENAME
-        _ACTIVE_RENAME = edit
-        _sync_rename_filter(self)   # 编辑器已存在 → 装上点击守卫
-        edit.show()
-        edit.setFocus()
-
-    def eventFilter(self, obj, event) -> bool:
-        # Esc 取消重命名（窗口级 QShortcut 命中前的兜底路径）
-        if (event.type() == QEvent.KeyPress and obj is _ACTIVE_RENAME
-                and event.key() == Qt.Key_Escape):
-            finish_active_rename(cancel=True)
-            return True
-        return super().eventFilter(obj, event)
-
-    # ── 整列拖拽（按住列表头拖动重排；位移超阈值才生效，单击/双击不受影响）──
-
-    def mousePressEvent(self, event) -> None:
-        if (event.button() == Qt.LeftButton and _ACTIVE_RENAME is None):
-            self._drag_press_pos = event.position().toPoint()
-            # 接受按下：本次手势归列头（拖列 / 单击展开折叠列）。不接受就会
-            # 冒泡到主窗口——窗口的"空白处拖动"逻辑会拿走鼠标抓取权，于是
-            # 拖列变成拖窗，列头连后续的 move/release 都收不到
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event) -> None:
-        col = self.parent()
-        if (self._drag_press_pos is not None
-                and event.buttons() & Qt.LeftButton
-                and isinstance(col, ListColumn)
-                and (event.position().toPoint() - self._drag_press_pos)
-                .manhattanLength() > AppConfig.LIST_DRAG_THRESHOLD):
-            self._drag_press_pos = None      # 只触发一次
-            if col.is_filtered():
-                # 与卡片拖拽同款反馈：无声无息会让用户反复试
-                col.signal_drag_blocked.emit()
-                return
-            self._start_list_drag()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event) -> None:
-        # 折叠列：单击头部任意处（按住未拖动）即展开——标题是头部最宽的
-        # 命中区，排除它会让"点标题没反应"像列卡死了
-        if (event.button() == Qt.LeftButton
-                and self._drag_press_pos is not None
-                and _ACTIVE_RENAME is None):
-            col = self.parent()
-            if isinstance(col, ListColumn) and col.is_collapsed():
-                col.toggle_collapsed()
-        self._drag_press_pos = None
-        super().mouseReleaseEvent(event)
-
-    def _start_list_drag(self) -> None:
-        """启动整列拖拽（列头）"""
-        col = self.parent()
-        if isinstance(col, ListColumn):
-            _begin_list_drag(self, self._lst)
-
-
-class _RenameEdit(QLineEdit):
-    """列表标题重命名编辑器（全局同时只存在一个，见 _ACTIVE_RENAME）"""
-
-    def __init__(self, header: "ListHeader"):
-        super().__init__(header._lst.title, header._title_label)
-        self._header = header
-        self.setObjectName("renameEdit")
-        self.returnPressed.connect(self.commit)
-        # 注意：不挂 editingFinished（失焦提交）——Qt.Tool 窗口焦点链不可靠，
-        # 关闭时机统一由点击过滤器 / Esc / 折叠 / 隐藏等显式路径驱动
-
-    def keyPressEvent(self, event) -> None:
-        if event.key() in (Qt.Key_Tab, Qt.Key_Backtab):
-            # Tab 失焦也要收口：否则编辑框悬空盖在标题上（视觉重影）。
-            # 先提交（此刻编辑器仍是焦点件），再按 Tab 方向移交焦点
-            forward = event.key() != Qt.Key_Backtab
-            self.commit()
-            self._header.focusNextPrevChild(forward)
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-    def commit(self) -> None:
-        global _ACTIVE_RENAME
-        if _ACTIVE_RENAME is not self:
-            return
-        _ACTIVE_RENAME = None
-        new_title = self.text().strip()
-        self.deleteLater()
-        _sync_rename_filter(self)   # 编辑器已关闭 → 卸掉点击守卫
-        if new_title and new_title != self._header._lst.title:
-            self._header.signal_title_changed.emit(
-                self._header._lst.id, new_title)
-
-    def cancel(self) -> None:
-        global _ACTIVE_RENAME
-        if _ACTIVE_RENAME is not self:
-            return
-        _ACTIVE_RENAME = None
-        self.blockSignals(True)
-        self.deleteLater()
-        _sync_rename_filter(self)
-
-
-_ACTIVE_RENAME: "_RenameEdit | None" = None
-
-
-def _sync_rename_filter(widget) -> None:
-    """把"是否有重命名编辑器"的状态同步给所在 BoardView（安装/卸载过滤器）"""
-    p = widget.parent()
-    while p is not None:
-        if isinstance(p, BoardView):
-            p._attach_rename_filter()
-            return
-        p = p.parent()
-
-
-def finish_active_rename(cancel: bool = False) -> bool:
-    """关闭当前重命名编辑器（默认提交，cancel=True 丢弃）；返回是否有关闭
-
-    macOS 上 Qt.Tool 窗口不参与常规焦点链，"失焦提交"可能不触发，
-    编辑器会残留堆叠（表现为列标题重影）。因此编辑器全局唯一，
-    并在折叠 / 隐藏 / Esc / 点击其他位置时显式关闭。
-    """
-    global _ACTIVE_RENAME
-    edit = _ACTIVE_RENAME
-    if edit is None:
-        return False
-    if not shiboken6.isValid(edit):
-        # 编辑器随旧列被 deleteLater 销毁（refresh 未先经过提交路径时），
-        # 只清理悬空引用，不再触碰底层对象
-        _ACTIVE_RENAME = None
-        return False
-    if cancel:
-        edit.cancel()
-    else:
-        edit.commit()
-    return True
-
-
-class _HeaderMenuButton(QPushButton):
-    """列表头部自绘"⋯"按钮（无文本，避免样式表被全局 QPushButton 规则改写）
-
-    幽灵模式：布局位置常驻（不改变列头高度），仅在列头悬停时绘制圆点，
-    未点亮时对鼠标穿透（点击落到列头自身）。
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._active = False
-        self.setFixedSize(24, 24)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setObjectName("headerMenuBtn")
-        self.reapply()
-
-    def set_active(self, on: bool) -> None:
-        if on == self._active:
-            return
-        self._active = on
-        # 未点亮时穿透鼠标，避免"看不见却挡住列头拖拽/点击"
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, not on)
-        self.update()
-
-    def paintEvent(self, event) -> None:
-        if not self._active:
-            return
-        c = AppTheme.colors()
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        hovered = self.underMouse() or self.isDown()
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(c["text_secondary"])
-                         if not hovered else QColor(c["text_primary"]))
-        y = self.height() // 2
-        x = self.width() // 2 - 1
-        for i in (-1, 0, 1):
-            painter.drawEllipse(x, y - 1 + i * 4, 3, 3)
-        painter.end()
-
-    def reapply(self) -> None:
-        """配色由看板级样式表下发（#headerMenuBtn），此处仅重绘"""
-        self.update()
-
-    def mouseDoubleClickEvent(self, event) -> None:
-        header = self.parent()
-        if isinstance(header, ListHeader):
-            header._start_rename(event)
-            return
-        super().mouseDoubleClickEvent(event)
-
-
-class _GearButton(QPushButton):
-    """自绘齿轮图标按钮（⚙ 字形在部分平台缺字形，改矢量绘制）"""
-
-    # 环−孔布尔运算结果按控件尺寸缓存：paintEvent 每帧 subtracted 纯浪费
-    # （同文件 _ThemeToggleButton._moon_path_cache 同款范式）
-    _ring_cache: dict[tuple[int, int], QPainterPath] = {}
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-        center = QPointF(w / 2, h / 2)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(AppTheme.colors()["text_primary"]))
-        ring = self._ring_cache.get((w, h))
-        if ring is None:
-            outer = QPainterPath()
-            outer.addEllipse(center, 5.2, 5.2)
-            hole = QPainterPath()
-            hole.addEllipse(center, 2.2, 2.2)
-            ring = outer.subtracted(hole)
-            if len(self._ring_cache) > 16:
-                self._ring_cache.clear()
-            self._ring_cache[(w, h)] = ring
-        painter.drawPath(ring)
-        for i in range(8):
-            painter.save()
-            painter.translate(center)
-            painter.rotate(i * 45)
-            painter.drawRect(QRectF(-1.4, -8.4, 2.8, 3.4))
-            painter.restore()
-        painter.end()
-
-
-class _ThemeToggleButton(QPushButton):
-    """自绘 日/月 图标的主题切换按钮（🌙/☀️ emoji 在部分平台缺字形，改矢量绘制）"""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._mode = "light"
-
-    def set_mode(self, mode: str) -> None:
-        if mode != self._mode:
-            self._mode = mode
-            self.update()
-
-    # 月牙路径（含 subtracted 结果）按控件尺寸缓存：paintEvent 每次重建
-    # QPainterPath + 布尔运算纯浪费
-    _moon_path_cache: dict[tuple[int, int], QPainterPath] = {}
-
-    def _moon_path(self) -> QPainterPath:
-        """月牙路径按尺寸缓存：连 subtracted 布尔运算结果一并缓存，
-        paintEvent 每帧只取不建"""
-        key = (self.width(), self.height())
-        path = self._moon_path_cache.get(key)
-        if path is None:
-            cx, cy = key[0] / 2, key[1] / 2
-            full = QPainterPath()
-            full.addEllipse(cx - 5.5, cy - 5.5, 11.0, 11.0)
-            cut = QPainterPath()
-            cut.addEllipse(cx - 1.5, cy - 8.0, 11.0, 11.0)
-            path = full.subtracted(cut)
-            self._moon_path_cache[key] = path
-        return path
-
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        c = AppTheme.colors()
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        center = QPointF(self.width() / 2, self.height() / 2)
-        glyph = QColor(c["text_primary"])
-        if self._mode == "light":
-            # 浅色态显示月亮（点击切深色）
-            moon = self._moon_path()
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(glyph)
-            painter.drawPath(moon)
-        else:
-            # 深色态显示太阳（点击切浅色）
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(glyph)
-            painter.drawEllipse(center, 4.0, 4.0)
-            pen = QPen(glyph, 1.4)
-            pen.setCapStyle(Qt.RoundCap)
-            painter.setPen(pen)
-            for i in range(8):
-                angle = math.pi * i / 4
-                cos_a, sin_a = math.cos(angle), math.sin(angle)
-                painter.drawLine(
-                    center + QPointF(cos_a * 6.2, sin_a * 6.2),
-                    center + QPointF(cos_a * 8.4, sin_a * 8.4))
-        painter.end()
-
-
-class _ElidedButton(QPushButton):
-    """宽度不足时省略号截断的按钮（看板名用）
-
-    普通 QPushButton 的文字在宽度不足时会被硬裁（窄窗下看板名只剩
-    "的看板"这种半截文本），故按实际宽度自行 elide。
-    sizeHint 必须按**完整文本**算：若直接吃基类实现（基于已被 elide
-    的短文本），文本一缩、sizeHint 跟着缩，会自我收缩成 "…"。
-    """
-
-    def __init__(self, text: str = "", parent=None, suffix: str = "",
-                 max_width: int = 260):
-        super().__init__(parent)
-        self._full = text
-        self._suffix = suffix
-        self._max_width = max_width
-        self.setSizePolicy(QSizePolicy.Policy.Maximum,
-                           QSizePolicy.Policy.Fixed)
-        # 最小宽 88 → 140。看板名是"我在哪块板"的唯一信号，而它是工具栏里
-        # 唯一的弹性项（sizePolicy Maximum），空间一紧就先被压成「我的…」。
-        # 88px 只够 2 个汉字 + 省略号，等于把这块信息让给了统计数字。
-        # 抬到 140px（约 6 个汉字）后，空间不足时改由收纳逻辑先隐藏统计 /
-        # 日历 / 导出等冗余入口——那些在别处还有出口。
-        self.setMinimumWidth(140)
-
-    def sizeHint(self) -> QSize:
-        fm = self.fontMetrics()
-        natural = fm.horizontalAdvance(self._full + self._suffix) + 26
-        return QSize(min(natural, self._max_width),
-                     super().sizeHint().height())
-
-    def set_full_text(self, text: str) -> None:
-        self._full = text
-        self.updateGeometry()
-        self._apply_elide()
-
-    def full_text(self) -> str:
-        return self._full
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._apply_elide()
-
-    def _apply_elide(self) -> None:
-        avail = self.width() - 24      # 减去左右内边距
-        if avail <= 0:
-            self.setText(self._full + self._suffix)
-            return
-        fm = self.fontMetrics()
-        self.setText(fm.elidedText(self._full, Qt.ElideRight, avail)
-                     + self._suffix)
-
-
-class _CalendarIconButton(QPushButton):
-    """自绘日历图标按钮（📅 是彩色 emoji，与同排的线性图标/文字按钮不同调）"""
-
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor(AppTheme.colors()["text_primary"]), 1.4)
-        pen.setCapStyle(Qt.RoundCap)
-        painter.setPen(pen)
-        painter.setBrush(Qt.NoBrush)
-        cx, cy = self.width() / 2, self.height() / 2
-        body = QRectF(cx - 6.0, cy - 4.8, 12.0, 10.6)
-        painter.drawRoundedRect(body, 2.0, 2.0)
-        # 头部分隔线 + 两个挂钩（一眼区别于齿轮/月亮）
-        painter.drawLine(QPointF(body.left(), cy - 1.6),
-                         QPointF(body.right(), cy - 1.6))
-        painter.drawLine(QPointF(cx - 3.4, cy - 7.0),
-                         QPointF(cx - 3.4, cy - 4.8))
-        painter.drawLine(QPointF(cx + 3.4, cy - 7.0),
-                         QPointF(cx + 3.4, cy - 4.8))
-        painter.end()
 
 
 class ListColumn(QFrame):
@@ -888,7 +307,7 @@ class ListColumn(QFrame):
         的只剩列内空白（卡片下方、列边距）。这里必须接受：不接受就会一路
         冒泡到主窗口，被"空白处拖动整个窗口"接手——列内空白拖动应当是搬列。
         """
-        if event.button() == Qt.LeftButton and _ACTIVE_RENAME is None:
+        if event.button() == Qt.LeftButton and _list_header_mod._ACTIVE_RENAME is None:
             self._drag_press_pos = event.position().toPoint()
             event.accept()
             return
@@ -2227,8 +1646,8 @@ class BoardView(QWidget):
     # ── 重命名编辑器关闭守卫（按需安装的全局事件过滤器）────────
 
     def _attach_rename_filter(self) -> None:
-        """按 _ACTIVE_RENAME 的有无安装/卸载全局事件过滤器"""
-        need = _ACTIVE_RENAME is not None
+        """按 _list_header_mod._ACTIVE_RENAME 的有无安装/卸载全局事件过滤器"""
+        need = _list_header_mod._ACTIVE_RENAME is not None
         if need == self._rename_filter_installed:
             return
         app = QApplication.instance()
@@ -2242,16 +1661,16 @@ class BoardView(QWidget):
 
     def eventFilter(self, obj, event) -> bool:
         if (event.type() == QEvent.MouseButtonPress
-                and _ACTIVE_RENAME is not None
+                and _list_header_mod._ACTIVE_RENAME is not None
                 and isinstance(obj, QWidget)):
-            if not shiboken6.isValid(_ACTIVE_RENAME):
+            if not shiboken6.isValid(_list_header_mod._ACTIVE_RENAME):
                 # 编辑器随宿主列被 deleteLater 销毁（撤销删列等未经提交
                 # 路径）：清悬空引用并卸过滤器——对死 wrapper 调
                 # isAncestorOf 会抛 RuntimeError，且每次点击都复现
                 finish_active_rename()
                 self._attach_rename_filter()
-            elif (obj is not _ACTIVE_RENAME
-                    and not _ACTIVE_RENAME.isAncestorOf(obj)):
+            elif (obj is not _list_header_mod._ACTIVE_RENAME
+                    and not _list_header_mod._ACTIVE_RENAME.isAncestorOf(obj)):
                 finish_active_rename()
                 self._attach_rename_filter()   # 编辑器已关闭 → 卸掉过滤器
         return super().eventFilter(obj, event)
@@ -2701,9 +2120,9 @@ class BoardView(QWidget):
         if not build_limit:
             for list_id, col in by_id.items():
                 if list_id not in kept:
-                    if (_ACTIVE_RENAME is not None
-                            and shiboken6.isValid(_ACTIVE_RENAME)
-                            and col.isAncestorOf(_ACTIVE_RENAME)):
+                    if (_list_header_mod._ACTIVE_RENAME is not None
+                            and shiboken6.isValid(_list_header_mod._ACTIVE_RENAME)
+                            and col.isAncestorOf(_list_header_mod._ACTIVE_RENAME)):
                         # 编辑器宿主列即将销毁：先收口（丢弃修改——列都
                         # 没了，改名无意义），避免留下悬空编辑器
                         finish_active_rename(cancel=True)
