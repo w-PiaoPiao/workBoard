@@ -198,7 +198,7 @@ def _board_qss(mode: str, scale: str = "normal",
             background: {c['accent_soft']};
         }}
         QPushButton#boardThemeBtn:focus {{
-            border: 1.5px solid {c['focus_ring']};
+            border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
         }}
         QPushButton#boardCollapseBtn {{
             background: {c['glass']};
@@ -214,7 +214,7 @@ def _board_qss(mode: str, scale: str = "normal",
             background: {c['accent_soft']};
         }}
         QPushButton#boardCollapseBtn:focus {{
-            border: 1.5px solid {c['focus_ring']};
+            border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
         }}
         QPushButton#boardToolBtn {{
             /* 皮肤决定工具栏按钮是"玻璃面"还是"描边按钮"：editorial /
@@ -241,7 +241,7 @@ def _board_qss(mode: str, scale: str = "normal",
         /* 焦点环：这些按钮的 border 原是 none，全局 QPushButton:focus 够不到，
            必须逐个补——否则键盘 Tab 过工具栏完全看不出焦点在哪 */
         QPushButton#boardToolBtn:focus {{
-            border: 1.5px solid {c['focus_ring']};
+            border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
         }}
         QPushButton#boardToolBtn:checked {{
             background: {c['accent']};
@@ -327,7 +327,7 @@ def _board_qss(mode: str, scale: str = "normal",
         QPushButton#emptyCtaBtn:hover {{ background: {c['accent_hover']}; }}
         QPushButton#emptyCtaBtn:pressed {{ background: {c['accent_hover']}; }}
         QPushButton#emptyCtaBtn:focus {{
-            border: 1.5px solid {c['focus_ring']};
+            border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
         }}
         /* 旧的单行提示样式保留：外部仍有引用时不会变成裸文字 */
         QLabel#emptyBoardHint {{

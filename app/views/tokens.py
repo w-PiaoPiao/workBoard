@@ -36,6 +36,11 @@ _SCALE_FACTORS = {
 _DEFAULT_SCALE = "normal"
 
 
+# 焦点环宽度（F-07/4.10）：全站 QPushButton/QComboBox/列头/卡片的
+# :focus 描边统一口径。日历小 chip 用 1px 是尺寸语境例外（见该处注释）
+FOCUS_RING_WIDTH = 1.5
+
+
 def scale() -> str:
     """当前密度档位（非法值回退 normal）
 

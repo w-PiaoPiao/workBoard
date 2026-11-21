@@ -742,9 +742,18 @@ class PetView(QWidget):
             self.start_idle()
         self._pet_canvas.set_focus_mode(on)
 
+    def set_skin(self, key: str) -> None:
+        """公开换肤入口（B-6/4.5）：切绘制并同步右键菜单勾选态
+
+        控制器（设置页换肤）此前直摸 _pet_canvas 私有控件，菜单勾选态
+        就没人同步；统一走这里，与桌宠右键菜单同一落点。
+        """
+        self._pet_canvas.set_skin(key)
+        self.set_skin_checked(key)
+
     def _on_skin_triggered(self, key: str) -> None:
         """皮肤菜单选中：切换绘制并通知控制器持久化"""
-        self._pet_canvas.set_skin(key)
+        self.set_skin(key)
         self.signal_skin_selected.emit(key)
 
     def nudge(self) -> None:

@@ -98,7 +98,7 @@ def primary_button_style(c: dict) -> str:
         }}
         QPushButton:hover {{ background: {c['accent_hover']}; }}
         QPushButton:pressed {{ background: {c['accent_hover']}; }}
-        QPushButton:focus {{ border: 1.5px solid {c['focus_ring']}; }}
+        QPushButton:focus {{ border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']}; }}
         QPushButton:disabled {{
             background: {c['mask']};
             color: {c['text_disabled']};
@@ -411,7 +411,7 @@ class _Theme(QObject):
                 selection-background-color: {c['accent']};
             }}
             QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{
-                border: 1.5px solid {c['focus_ring']};
+                border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
             }}
             QDateEdit, QTimeEdit, QDateTimeEdit, QSpinBox {{
                 background: {c['bg_card']};
@@ -440,7 +440,7 @@ class _Theme(QObject):
                 border-radius: {sh['radii']['control']}px;
                 {tokens.pad(5, 10)};
             }}
-            QComboBox:focus {{ border: 1.5px solid {c['focus_ring']}; }}
+            QComboBox:focus {{ border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']}; }}
             QComboBox::drop-down {{
                 border: none;
                 width: 20px;
@@ -472,7 +472,7 @@ class _Theme(QObject):
                （都是文本框），于是 Tab 过按钮、对话框按钮行、标签色块时
                完全看不出焦点在哪，"键盘可操作"等于形同虚设。 */
             QPushButton:focus, QCheckBox:focus {{
-                border: 1.5px solid {c['focus_ring']};
+                border: {tokens.FOCUS_RING_WIDTH}px solid {c['focus_ring']};
             }}
             /* 禁用态：同上，样式表会吃掉调色板的变暗，必须显式写 */
             QPushButton:disabled {{

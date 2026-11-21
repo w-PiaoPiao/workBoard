@@ -1068,10 +1068,10 @@ class BoardView(QWidget):
             self._columns = ordered_cols
 
         self.update_stats(lists, visibles=visibles, stats=stats)
-        # stats 里已算好 focus_count：再走 _today_count_from 是全板第二遍扫描
+        # stats 里已算好 focus_count：stats 缺席（测试直调）才全板扫描
         self._set_today_count(
             stats["focus_count"] if stats is not None
-            else self._today_count_from(visibles))
+            else self._today_focus_total())
         self._update_empty_hint(lists)
         # 列/卡控件按 id 复用，选中态属性随控件保留；重建出的新卡默认
         # 未选中，这里统一重刷一次（集合没变时设置是幂等短路）
@@ -1428,10 +1428,6 @@ class BoardView(QWidget):
         # 只在 resizeEvent 里重算，会让这些变化把工具栏挤出窗口，直到下次
         # 缩放才恢复。_apply_toolbar_overflow 在隐藏集未变时自身早退，很便宜。
         self._apply_toolbar_overflow()
-
-    def _today_count_from(self, visibles: dict) -> int:
-        """角标数：恒为今日聚焦总数（见 _apply_filter 的说明）"""
-        return self._today_focus_total()
 
     def _today_focus_total(self) -> int:
         """全板今日聚焦卡数（不含归档卡）"""

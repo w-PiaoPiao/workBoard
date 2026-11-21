@@ -2183,8 +2183,8 @@ class AppController(DialogCoordinatorMixin, SettingsBridgeMixin, RemindersMixin,
         return live
 
     def _on_settings_skin(self, key: str) -> None:
-        """设置换肤：与桌宠右键同一落点（绘制 + 持久化）"""
-        self._pet_view._pet_canvas.set_skin(key)
+        """设置换肤：与桌宠右键同一落点（绘制 + 持久化；B-6/4.5 公开 API）"""
+        self._pet_view.set_skin(key)
         self._on_pet_skin_selected(key)
 
     # ── 主题 / 动画 ───────────────────────────────────────
