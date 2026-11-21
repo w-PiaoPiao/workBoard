@@ -38,7 +38,85 @@ def _tearDownModule():
 # 不一致。这里把"逐字命中"变成机械检查。
 
 _APP_DIR = _ROOT / "app"
+_I18N_PATH = _ROOT / "app" / "i18n.py"
 _CJK = re.compile(r"[\u4e00-\u9fff]")
+
+# 死词条豁免清单（F-05 棘轮基线，2026-11-22 登记，只减不增）：
+# - format 拼接片段 / 动态查表键值（' → '、'每周'、'财政' 等经显示函数或
+#   字符串拼合使用，静态扫描天然扫不到）
+# - 历史遗留的过时文案（'看板还是空的\\n点击右上角…' 两个旧变体）
+# 新增词条若无 tr() 调用点，test_no_dead_entries 会红——先清词条再入库
+_DEAD_ENTRY_WHITELIST = [
+    " → ",
+    "CSV（.csv）",
+    "Markdown（.md）",
+    "{n} B",
+    "{n} KB",
+    "{n} MB",
+    "{title} ×{n}",
+    "⌘+单击 / Shift+单击",
+    "、",
+    "上会",
+    "专注完成！休息一下",
+    "专注完成！累计 {n} 个番茄",
+    "今日已完成 3 张，节奏不错！",
+    "今日已完成 5 张，收工级表现！",
+    "会签下达文件",
+    "全部完成！桌宠为你鼓掌",
+    "出会议纪要",
+    "分管",
+    "分管批复",
+    "剪切",
+    "只显示未完成的：星标 / 已逾期 / 今天截止",
+    "司法局回复",
+    "商市财政局代上会",
+    "复制",
+    "导入 Markdown…",
+    "导入外部看板…",
+    "导入将替换当前看板（建议先导出备份）。\n继续？",
+    "导出 CSV",
+    "导出 Markdown",
+    "已切换看板",
+    "已导入备份",
+    "常务会",
+    "应用启动失败：{err}",
+    "应用已在运行，请查看系统托盘。",
+    "征求司法局意见",
+    "律师法律意见",
+    "快捷键…",
+    "打开归档",
+    "报分管",
+    "报政府常务会",
+    "排序",
+    "收集分配方案",
+    "数据目录不可写：{path}\n\n请把应用放到可写目录，或用环境变量 PET_BOARD_DATA_DIR 指定一个可写目录。",
+    "数据目录不可用：{path}\n{err}",
+    "文件",
+    "新建列表",
+    "本次以默认看板启动。",
+    "查看已归档卡片并恢复",
+    "每周",
+    "每天",
+    "汇总上会材料",
+    "法规处法律意见",
+    "深色主题",
+    "看板还是空的\n点击右上角「+ 添加列表」创建第一列",
+    "看板还是空的\n点击右上角「»」→「+ 添加列表」创建第一列",
+    "粘贴",
+    "补充说明、链接、清单…\n（记进度时点右上角「插入当前时间」）",
+    "视图",
+    "详情见日志文件：{path}",
+    "财政",
+    "财政二次去函",
+    "财政去函",
+    "财政复函",
+    "资金入库追加",
+    "资金文件下达",
+    "退出应用",
+    "送律师",
+    "；",
+]
+
 
 
 def _tr_literals(path: Path):
@@ -151,6 +229,25 @@ class TrTest(unittest.TestCase):
             self.assertFalse(any("\u4e00" <= ch <= "\u9fff" for ch in en_name),
                              f"英文皮肤名仍含中文：{en_name}")
 
+    def test_skin_key_sets_have_english_entries(self):
+        """F-13：桌宠 SKIN_NAMES 与视觉 UI_SKINS 的键集都在 _SKIN_EN 有英文
+
+        键集一致性：删掉一侧词条（或新增皮肤漏登记）立刻红——
+        skin_display 的英文分支依赖这张表，缺键退中文。
+        """
+        missing = [k for k in AppConfig.SKIN_NAMES if k not in i18n._SKIN_EN]
+        self.assertEqual(missing, [],
+                         f"桌宠皮肤缺英文词条：{missing}")
+        missing_ui = [k for k in AppConfig.UI_SKINS
+                      if k not in i18n._SKIN_EN]
+        self.assertEqual(missing_ui, [],
+                         f"视觉皮肤缺英文词条：{missing_ui}")
+        # 反向：_SKIN_EN 里的键必须是真实存在的皮肤（拼错/删皮肤后残留）
+        valid = set(AppConfig.SKIN_NAMES) | set(AppConfig.UI_SKINS)
+        stray = [k for k in i18n._SKIN_EN if k not in valid]
+        self.assertEqual(stray, [],
+                         f"_SKIN_EN 存在指向不存在皮肤的词条：{stray}")
+
 
 class LanguagePrefTest(unittest.TestCase):
     def test_get_language_detects_without_record(self):
@@ -218,6 +315,50 @@ class TranslationCoverageTest(unittest.TestCase):
         tmp.write_text(src, encoding="utf-8")
         self.assertEqual(list(_tr_literals(tmp)), [(1, "标题不能为空")])
         self.assertIn("标题不能为空", i18n._zh_en)
+
+    def test_zh_en_keys_are_unique(self):
+        """F-05：_zh_en 词典键唯一（AST 数源码里的键，非运行时 dict）
+
+        dict 字面量重复键 last-wins 静默覆盖：同一句中文两条不同译文，
+        后写的悄悄赢，先写的成死码且无任何报警。
+        """
+        import ast
+        dup: dict[str, int] = {}
+        src = _I18N_PATH.read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Dict):
+                continue
+            for key in node.keys:
+                if (isinstance(key, ast.Constant)
+                        and isinstance(key.value, str)):
+                    dup[key.value] = dup.get(key.value, 0) + 1
+        repeated = {k: n for k, n in dup.items() if n > 1}
+        self.assertEqual(
+            repeated, {},
+            "_zh_en 存在重复键（last-wins 静默覆盖），请合并：\n"
+            + "\n".join(f"  {k!r} ×{n}" for k, n in sorted(repeated.items())))
+
+    def test_no_dead_entries(self):
+        """F-05 反向扫描：词典里没有从未被 tr() 引用的死词条
+
+        死词条让双语维护翻倍：改文案的人以为还有别处在用。字符串拼接
+        与 .format 拆分会让扫描误报——白名单登记并写明原因。
+        """
+        used = set()
+        for path in sorted(_APP_DIR.rglob("*.py")):
+            for _lineno, text in _tr_literals(path):
+                used.add(text)
+        # i18n.py 自身的 tr 调用与动态键（如 skin_display 走查表不走 tr）
+        # 由扫描目标排除 app/views 等业务目录之外自动豁免；这里只扫
+        # tr() 字面量口径，动态拼键的显示函数（label_display 等）不在内
+        dead = sorted(k for k in i18n._zh_en if k not in used)
+        whitelist = set(_DEAD_ENTRY_WHITELIST)
+        real_dead = [k for k in dead if k not in whitelist]
+        self.assertEqual(
+            real_dead, [],
+            "以下词条没有任何 tr() 调用点引用（死词条），请删除或恢复调用：\n"
+            + "\n".join(f"  {k!r}" for k in real_dead))
 
 
 if __name__ == "__main__":

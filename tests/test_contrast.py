@@ -271,6 +271,83 @@ class TextOnSurfaceAudit(unittest.TestCase):
                 worst, AA_SMALL_TEXT,
                 f"{theme_name}: hint_on_board 在板底上最差 {worst:.2f}:1")
 
+    def test_toast_fixed_palette_meets_aa(self):
+        """A-12：toast 是固定深底白字（不随主题），色对入基线防漂移
+
+        底 rgba(22,27,36,0.92) 合成到任一主题表面后，白字仍须 ≥ AA——
+        若将来有人改底色/字色，这里先红。
+        """
+        overlay = parse_color("rgba(22, 27, 36, 0.92)")
+        white = parse_color("#FFFFFF")
+        for theme_name, colors in _themes().items():
+            for surface in ("bg_card", "bg_primary", "board_bg_mid"):
+                base = parse_color(colors[surface])
+                bg = composite(overlay, base)
+                ratio = contrast_ratio(white, bg)
+                self.assertGreaterEqual(
+                    ratio, AA_SMALL_TEXT,
+                    f"{theme_name}: toast 白字 on {surface} = {ratio:.2f}:1")
+
+
+# text_disabled × 表面豁免清单（D-5 棘轮基线，2026-11-22 实测登记）：
+# 禁用态本身不受 WCAG 对比度约束，但"占位/提示文字借用 text_disabled"的
+# 8 处（D-5 取值半）迁移到 text_muted 后，对应组合须从本清单删除并达标。
+# 棘轮规则：在清单内的组合对比度不得比登记值差（防止顺手改色表偷偷退化）；
+# 不在清单内的组合必须 ≥ AA_SMALL_TEXT。
+TEXT_DISABLED_EXEMPT = {
+    # (theme, surface): 登记时的实测比值
+    ("light", "bg_card"): 2.20, ("light", "bg_primary"): 1.96,
+    ("dark", "bg_card"): 2.46, ("dark", "bg_primary"): 3.04,
+    ("editorial/light", "bg_card"): 2.49,
+    ("editorial/light", "bg_primary"): 2.28,
+    ("editorial/dark", "bg_card"): 2.96,
+    ("editorial/dark", "bg_primary"): 3.54,
+    ("warm/light", "bg_card"): 2.37, ("warm/light", "bg_primary"): 2.07,
+    ("warm/dark", "bg_card"): 2.97, ("warm/dark", "bg_primary"): 3.54,
+    ("terminal/light", "bg_card"): 3.94,
+    ("terminal/light", "bg_primary"): 4.05,
+    ("terminal/dark", "bg_card"): 3.97,
+    ("terminal/dark", "bg_primary"): 4.13,
+    ("brutal/light", "bg_card"): 3.45, ("brutal/light", "bg_primary"): 3.33,
+    ("brutal/dark", "bg_card"): 3.42, ("brutal/dark", "bg_primary"): 4.01,
+    ("frosted/light", "bg_card"): 2.29,
+    ("frosted/light", "bg_primary"): 1.97,
+    ("frosted/dark", "bg_card"): 2.98, ("frosted/dark", "bg_primary"): 3.79,
+}
+
+
+class TextDisabledAudit(unittest.TestCase):
+    """text_disabled × 表面：豁免棘轮（D-5 护栏半）"""
+
+    def test_text_disabled_ratchet(self):
+        for theme_name, colors in _themes().items():
+            for surface in ("bg_card", "bg_primary"):
+                ratio = contrast_ratio(colors["text_disabled"],
+                                       colors[surface])
+                key = (theme_name, surface)
+                if key in TEXT_DISABLED_EXEMPT:
+                    self.assertGreaterEqual(
+                        ratio, TEXT_DISABLED_EXEMPT[key] - 0.01,
+                        f"{theme_name}: text_disabled on {surface} "
+                        f"{ratio:.2f}:1 低于豁免登记值 "
+                        f"{TEXT_DISABLED_EXEMPT[key]:.2f}:1（色表不许退化；"
+                        "若实际已达标请从 TEXT_DISABLED_EXEMPT 删除该键）")
+                else:
+                    self.assertGreaterEqual(
+                        ratio, AA_SMALL_TEXT,
+                        f"{theme_name}: text_disabled on {surface} "
+                        f"{ratio:.2f}:1 < AA——要么修色，要么确认属于"
+                        "真禁用态并登记豁免")
+
+    def test_exempt_keys_reference_real_themes(self):
+        """豁免键必须指向真实存在的主题/表面（改名后残留立即红）"""
+        themes = set(_themes().keys())
+        surfaces = {"bg_card", "bg_primary"}
+        for theme, surface in TEXT_DISABLED_EXEMPT:
+            self.assertIn(theme, themes, f"豁免键指向不存在的主题：{theme}")
+            self.assertIn(surface, surfaces,
+                          f"豁免键指向未知表面：{surface}")
+
 
 class LabelColorAudit(unittest.TestCase):
     """标签色块：文字 on 色块底（卡片对话框 / 过滤 chip）"""

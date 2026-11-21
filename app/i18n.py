@@ -225,11 +225,7 @@ _zh_en: dict[str, str] = {
     # ── 卡片 ──
     "点击切换完成状态": "Toggle done",
     "删除卡片": "Delete card",
-    "⭐ 加入今日": "⭐ Add to Today",
-    "☆ 移出今日": "☆ Remove from Today",
-    "⏹ 停止专注": "⏹ Stop focus",
     "停止专注": "Stop focus",
-    "▶ 开始专注 25 分钟": "▶ Focus 25 min",
     "开始专注 25 分钟": "Focus 25 min",
     "已逾期": "Overdue",
     "今天截止": "Due today",
@@ -272,7 +268,6 @@ _zh_en: dict[str, str] = {
     "已导出 {n} 张卡片": "Exported {n} cards",
     "导出失败：{err}": "Export failed: {err}",
     "泳道内暂无资金卡片，未导出": "No fund cards in this lane; nothing exported",
-    "≡ 有备注": "≡ Notes",
     "有备注": "Notes",
     "标签：{name}": "Label: {name}",
     "排序": "Sort",
@@ -540,8 +535,6 @@ _zh_en: dict[str, str] = {
     # ── 补缺词条（此前英文界面回退显示中文）──
     "已复制卡片": "Card copied",
     "；": "; ",
-    "📂 打开工作目录": "📂 Open work folder",
-    "📁 设置工作目录…": "📁 Set work folder…",
     "更多操作": "More actions",
     "删除": "Delete",
     "桌宠看板导出_{date}": "PetBoard_Export_{date}",
@@ -549,9 +542,7 @@ _zh_en: dict[str, str] = {
     "切换 / 管理看板": "Switch / manage boards",
     "+ 新建看板": "+ New Board",
     "新建看板": "New Board",
-    "✏ 重命名看板": "✏ Rename Board",
     "重命名看板": "Rename Board",
-    "🗑 删除看板": "🗑 Delete Board",
     "看板名称：": "Board name:",
     "例如：工作项目": "e.g. Work Project",
     "看板已重命名": "Board renamed",
@@ -617,7 +608,6 @@ _zh_en: dict[str, str] = {
         "snapshotted first, so you can restore again at any time.",
     "快照文件不存在（可能已被清理）":
         "Snapshot file no longer exists (it may have been rotated away)",
-    "看板仍在保存，请稍后重试": "Board is still saving, try again shortly",
     "恢复失败：快照文件无法读取":
         "Restore failed: the snapshot file can't be read",
     "已恢复到 {time} 的快照": "Restored to the snapshot at {time}",
@@ -667,19 +657,14 @@ _zh_en: dict[str, str] = {
     " 天": " days",
     # ── 卡片右键 ──
     "复制卡片": "Duplicate Card",
-    "📎 打开附件": "📎 Open attachment",
     "打开附件": "Open attachment",
     "附件文件不存在（可能已被移动或删除）":
         "Attachment file is missing (moved or deleted?)",
     "附件复制失败：{err}": "Failed to copy attachment: {err}",
     # ── 批量操作 ──
     "已选 {n} 张": "{n} selected",
-    "✓ 切换完成": "✓ Toggle done",
     "切换完成": "Toggle done",
-    "🏷 标签": "🏷 Label",
     "→ 移动": "→ Move",
-    "📥 归档": "📥 Archive",
-    "🗑 删除": "🗑 Delete",
     "取消多选（Esc）": "Clear selection (Esc)",
     "已更新 {n} 张卡片": "Updated {n} cards",
     "已移动 {n} 张卡片": "Moved {n} cards",
@@ -687,7 +672,6 @@ _zh_en: dict[str, str] = {
     "已删除 {n} 张卡片 · {hint}": "Deleted {n} cards · {hint}",
     "已归档 {n} 张卡片": "Archived {n} cards",
     # ── 日历 ──
-    "📅 日历": "📅 Calendar",
     "日历视图": "Calendar View",
     "按截止日期在月历中查看与拖动卡片":
         "View cards by due date and drag them between days",
@@ -777,8 +761,6 @@ _zh_en: dict[str, str] = {
         '{seq}: quick-add a card even when the app is in the background',
     '{title} 副本':
         '{title} copy',
-    '✎ 编辑':
-        '✎ Edit',
     '一周后':
         'In a week',
     '下周一':
