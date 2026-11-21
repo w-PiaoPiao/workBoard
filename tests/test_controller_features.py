@@ -1110,8 +1110,10 @@ class ControllerFeatureTest(unittest.TestCase):
         yesterday = real_today - timedelta(days=1)
         self._reset()
         self.c._ui_day = yesterday
+        from app.views import card_widget as card_widget_mod
         with patch.object(controller_mod, "date", _frozen_date(yesterday)), \
-                patch.object(board_view_mod, "date", _frozen_date(yesterday)):
+                patch.object(board_view_mod, "date", _frozen_date(yesterday)), \
+                patch.object(card_widget_mod, "date", _frozen_date(yesterday)):
             self.c._on_card_add(self._list().id, "决算公开")
             self._list().cards[0].due_date = real_today.isoformat()
             self.c._after_data_change(None)

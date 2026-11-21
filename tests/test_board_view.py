@@ -37,7 +37,7 @@ _qapp = QApplication.instance() or QApplication([])
 
 from app.config import AppConfig
 from app.models.board import BoardList, Card
-from app.views import board_view
+from app.views import board_view, card_widget
 from app.views.board_view import BoardView, CardWidget
 
 
@@ -360,7 +360,7 @@ class BoardViewRefreshTest(unittest.TestCase):
         self.view.refresh(lists)
         cw = self.view._columns[0]._card_widgets[0]
         self.assertIn("2周期限今天到期", self._badges(cw))
-        with patch.object(board_view, "date",
+        with patch.object(card_widget, "date",
                           frozen_date(today + timedelta(days=1))):
             self.view.refresh(lists)
         self.assertIn("2周期限超 1 天", self._badges(cw), "跨天后徽标未刷新")
@@ -432,13 +432,13 @@ class BoardViewRefreshTest(unittest.TestCase):
         self.assertIn("明天截止", self._badges(cw))
 
         # 时钟推进到截止当天：同一批模型对象、同一个卡片控件
-        with patch.object(board_view, "date", frozen_date(tomorrow)):
+        with patch.object(card_widget, "date", frozen_date(tomorrow)):
             self.view.refresh(lists)
         self.assertIn("今天截止", self._badges(cw), "跨天后仍未换文案")
         self.assertIn("danger", [tone for _b, tone in cw._meta_badges])
 
         # 再推一天 → 逾期（文案与告警色同步）
-        with patch.object(board_view, "date",
+        with patch.object(card_widget, "date",
                           frozen_date(tomorrow + timedelta(days=1))):
             self.view.refresh(lists)
         self.assertTrue(any("已逾期" in t for t in self._badges(cw)))
@@ -524,7 +524,7 @@ class BoardViewRefreshTest(unittest.TestCase):
         rebuilds = []
         orig = cw.rebuild
         cw.rebuild = lambda: (rebuilds.append(1), orig())
-        with patch.object(board_view, "date",
+        with patch.object(card_widget, "date",
                           frozen_date(date.today() + timedelta(days=1))):
             self.view.refresh(lists)
         self.assertEqual(rebuilds, [])

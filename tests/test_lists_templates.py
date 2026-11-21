@@ -29,7 +29,8 @@ _qapp = QApplication.instance() or QApplication([])
 from app.config import AppConfig
 from app.models import templates as templates_mod
 from app.models.board import BoardList, Card
-from app.views import board_view as board_view_mod
+from app.views import board_view as board_view_mod  # noqa: F401
+from app.views import card_widget as card_widget_mod
 from app.views.board_view import BoardView
 from tests import capture_notifications, restore_notify
 

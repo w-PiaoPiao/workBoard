@@ -31,7 +31,8 @@ _qapp = QApplication.instance() or QApplication([])
 from app.config import AppConfig
 from app.controllers.app_controller import _batch_rename
 from app.models.board import BoardList, Card
-from app.views import board_view as board_view_mod
+from app.views import board_view as board_view_mod  # noqa: F401
+from app.views import card_widget as card_widget_mod
 from app.views.batch_edit_dialog import _NO_CHANGE, BatchEditDialog
 from app.views.board_view import BoardView
 
@@ -90,7 +91,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         self.cw.card().priority = 2
         got = []
         self.cw.signal_card_priority.connect(lambda cid, p: got.append((cid, p)))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("优先级",
                                        lambda a: a.text() == "P1 高")):
             self.cw._show_card_menu(self.cw.rect().center())
@@ -100,7 +101,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         self.cw.card().priority = 1
         got = []
         self.cw.signal_card_priority.connect(lambda cid, p: got.append(p))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("优先级", lambda a: a.text() == "无")):
             self.cw._show_card_menu(self.cw.rect().center())
         self.assertEqual(got, [0])
@@ -110,7 +111,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         got = []
         self.cw.signal_card_due_set.connect(lambda cid, iso: got.append(iso))
         tomorrow = (date.today() + timedelta(days=1)).isoformat()
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("截止日期",
                                        lambda a: a.text() == "明天")):
             self.cw._show_card_menu(self.cw.rect().center())
@@ -121,7 +122,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         self.cw.card().due_date = None
         got = []
         self.cw.signal_card_due_set.connect(lambda cid, iso: got.append(iso))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("截止日期",
                                        lambda a: a.text() == "清除日期")):
             self.cw._show_card_menu(self.cw.rect().center())
@@ -131,7 +132,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         self.cw.card().due_date = date.today().isoformat()
         got = []
         self.cw.signal_card_due_set.connect(lambda cid, iso: got.append(iso))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("截止日期",
                                        lambda a: a.text() == "清除日期")):
             self.cw._show_card_menu(self.cw.rect().center())
@@ -143,7 +144,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         self.view.signal_card_move.connect(
             lambda cid, tid, idx: got.append((cid, tid, idx)))
         target_id = self.lists[1].id
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("移动到列表",
                                        lambda a: a.text() == "进行中")):
             self.cw._show_card_menu(self.cw.rect().center())
@@ -158,7 +159,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         got = []
         cw.signal_card_move_to.connect(lambda cid, tid: got.append(tid))
         shown = []
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           lambda menu, pos: shown.append(True)):
             cw._show_move_menu()
         self.assertEqual(shown, [])   # 菜单根本没弹出
@@ -169,7 +170,7 @@ class CardMenuQuickEditTest(unittest.TestCase):
         """改造菜单后原有条目仍连通（回归护栏：exec 返回值比对路径）"""
         got = []
         self.cw.signal_card_star.connect(lambda cid: got.append(("star", cid)))
-        with patch.object(board_view_mod, "_popup_menu", pick_top_action(0)):
+        with patch.object(card_widget_mod, "_popup_menu", pick_top_action(0)):
             self.cw._show_card_menu(self.cw.rect().center())
         self.assertEqual(got, [("star", self.cw.card().id)])
 
@@ -199,7 +200,7 @@ class CardKeyboardQuickEditTest(unittest.TestCase):
         """M 键换列：菜单点选后发移动到目标列"""
         got = []
         self.cw.signal_card_move_to.connect(lambda cid, tid: got.append(tid))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           pick_in_menu("移动到列表",
                                        lambda a: a.text() == "进行中")):
             QTest.keyClick(self.cw, Qt.Key_M)
@@ -214,7 +215,7 @@ class CardKeyboardQuickEditTest(unittest.TestCase):
         got = []
         cw.signal_card_move_to.connect(lambda cid, tid: got.append(tid))
         emitted = []
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(card_widget_mod, "_popup_menu",
                           lambda menu, pos: emitted.append(True)):
             QTest.keyClick(cw, Qt.Key_M)
         self.assertEqual(emitted, [])

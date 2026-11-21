@@ -36,7 +36,7 @@ _qapp = QApplication.instance() or QApplication([])
 
 from app.config import AppConfig            # noqa: E402
 from app.models.board import BoardList, Card   # noqa: E402
-from app.views import board_view               # noqa: E402
+from app.views import board_view, card_widget  # noqa: E402
 from app.views.board_view import BoardView     # noqa: E402
 from app.views.theme import AppTheme           # noqa: E402
 
@@ -118,7 +118,7 @@ class BoardHitTargetTest(unittest.TestCase):
             labels.extend(a.text() for a in menu.actions())
             return None
 
-        with patch.object(board_view, "_popup_menu", fake_popup):
+        with patch.object(card_widget, "_popup_menu", fake_popup):
             cw._show_card_menu(QPoint(0, 0))
         self.assertIn("标记为已完成", labels)
 
