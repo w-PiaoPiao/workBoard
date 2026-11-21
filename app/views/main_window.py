@@ -385,15 +385,20 @@ class MainWindow(QWidget):
             delta=delta, base_geo=base_geo)
         self._flush_expanded_size()    # 折叠时冲刷防抖中的展开尺寸
 
+    # C-5/4.9 Esc 链协议：BoardView 必须实现的 Esc 消费方法（显式契约，
+    # 不再 getattr 探测——测试 _FakeExpandedView 也按此契约提供）
+    _ESC_CHAIN_PROTOCOL = ("clear_selection_if_active",
+                           "search_has_focus", "clear_search_if_active",
+                           "return_focus_from_search")
+
     def _on_esc_pressed(self) -> None:
         if self._mode != "expanded":
             return
         if self._finish_board_rename(cancel=True):
             return    # Esc 先取消重命名，再按一次才折叠
         # 有多选卡片时 Esc 先清空多选（再按才走搜索/折叠）
-        clearer = getattr(self._expanded_view, "clear_selection_if_active",
-                          None)
-        if clearer is not None and clearer():
+        if (self._expanded_view is not None
+                and self._expanded_view.clear_selection_if_active()):
             return
         # 焦点在搜索框时 Esc 是"退出搜索框"：有字先清空，没字把焦点还给
         # 看板——否则点进搜索框又不想搜的用户一按 Esc 看板整个缩没了，
