@@ -229,16 +229,6 @@ class TokenTableIntegrity(unittest.TestCase):
         self.assertGreaterEqual(
             min(values), 11, "最小字号不得低于 11px")
 
-    def test_space_scale_exists(self):
-        """间距阶梯存在、升序、且覆盖 4~24px"""
-        self.assertTrue(hasattr(AppConfig, "UI_SPACE"),
-                        "缺少 UI_SPACE 间距阶梯（阶段 1 补齐）")
-        space = tuple(AppConfig.UI_SPACE)
-        self.assertEqual(space, tuple(sorted(space)), "间距阶梯必须升序")
-        self.assertLessEqual(space[0], 4)
-        self.assertGreaterEqual(space[-1], 24)
-
-
 class GeneratedQssSanity(unittest.TestCase):
     """生成的 QSS 必须是合法的
 

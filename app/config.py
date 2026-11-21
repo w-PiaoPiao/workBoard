@@ -609,11 +609,6 @@ class AppConfig(SkinsMixin):
     UI_FONT_LABEL = 12           # 按钮、统计、次要标签
     UI_FONT_CAPTION = 11         # 徽章、提示（最小档，不得再低）
 
-    # ── 间距阶梯（px）──────────────────────────────────────────
-    # QSS padding 曾有 24 种取值、setContentsMargins 21 种组合、setSpacing
-    # 8 种取值，同类字段高度相差 1~2px。取 8 档覆盖实际用到的全部区间。
-    UI_SPACE = (2, 4, 6, 8, 12, 16, 20, 24)
-
     # ── 交互 ──────────────────────────────────────────────────────
     CARD_DRAG_THRESHOLD = 10    # 卡片按下后超过该位移才判定为拖拽（像素）
     LIST_DRAG_THRESHOLD = 10    # 列表头按下后超过该位移才判定为整列拖拽（像素）

@@ -54,7 +54,7 @@
 - 分层：`app/views/`（界面）、`app/controllers/`（控制器）、`app/models/`、
   `app/services/`（业务服务）、`app/platform/`（平台适配）、
   `app/config.py`（配置与持久化）、`app/i18n.py`（多语言）。
-- 打包：PyInstaller `.spec`；测试与冒烟脚本在 `scripts/`。
+- 打包：PyInstaller `.spec`；测试与冒烟脚本在 `tests/` 与仓库根（smoke_test.py）。
 - 提交信息用中文，按「阶段 N」推进。
 
 ## 6. 版本号规则（维护者与 AI 的约定）
