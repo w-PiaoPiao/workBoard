@@ -14,6 +14,7 @@ from PySide6.QtCore import QTimer
 
 import app.i18n as i18n
 from app.config import AppConfig
+from app.models.stats import compute_stats
 from app.views.theme import AppTheme
 from app.i18n import tr
 from app.models import json_io
