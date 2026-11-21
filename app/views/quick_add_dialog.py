@@ -49,14 +49,9 @@ def _fmt_fields(fields: dict) -> str:
 
 
 def _input_dialog_style(c: dict) -> str:
-    """输入型对话框共用 QSS（caps / 提示 / 错误态 / 次按钮）"""
-    return f"""
-        QDialog {{ background: {c['bg_primary']}; }}
-        QLabel[cap="true"] {{
-            color: {c['text_secondary']};
-            {tokens.font_css(12)};
-            font-weight: bold;
-        }}
+    """输入型对话框共用 QSS（提示/错误态/次按钮；公共底座见 form_dialog_style）"""
+    from app.views.theme import form_dialog_style
+    return form_dialog_style(c) + f"""
         QLabel#syntaxTip, QLabel#bulkHint, QLabel#bulkCount {{
             color: {c['text_secondary']};
             {tokens.font_css(11)};
@@ -75,7 +70,7 @@ def _input_dialog_style(c: dict) -> str:
             {tokens.font_css(11)};
             background: transparent;
         }}
-        QLineEdit[error="true"], QPlainTextEdit[error="true"] {{
+        QPlainTextEdit[error="true"] {{
             border: 1.5px solid {c['danger']};
         }}
         /* QComboBox 样式由 AppTheme.global_qss() 统一下发 */

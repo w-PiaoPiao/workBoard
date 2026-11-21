@@ -529,3 +529,23 @@ class _Theme(QObject):
 
 
 AppTheme = _Theme()
+
+
+def form_dialog_style(c: dict) -> str:
+    """输入型对话框的公共 QSS 底座（D-8/4.6）
+
+    QDialog 底色、cap 分组标题、错误态输入框——各对话框专属选择器
+    （资金监视区 / 速记提示 / 批量计数…）由调用方在此基础上附加，
+    公共三件不再三处各写一遍。
+    """
+    return f"""
+        QDialog {{ background: {c['bg_primary']}; }}
+        QLabel[cap="true"] {{
+            color: {c['text_secondary']};
+            {tokens.font_css(12)};
+            font-weight: bold;
+        }}
+        QLineEdit[error="true"] {{
+            border: 1.5px solid {c['danger']};
+        }}
+    """

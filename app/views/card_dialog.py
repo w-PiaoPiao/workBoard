@@ -127,19 +127,11 @@ def _primary_button_style(c: dict) -> str:
 
 
 def _dialog_style(c: dict) -> str:
-    """对话框自身的 QSS（标题/输入错误态/滚动区透明/资金监视区）"""
-    return f"""
-        QDialog {{ background: {c['bg_primary']}; }}
+    """对话框自身的 QSS（滚动区透明/资金监视区；公共底座见 form_dialog_style）"""
+    from app.views.theme import form_dialog_style
+    return form_dialog_style(c) + f"""
         QScrollArea#cardFormScroll, QWidget#cardFormHost {{
             background: transparent;
-        }}
-        QLabel[cap="true"] {{
-            color: {c['text_secondary']};
-            {tokens.font_css(12)};
-            font-weight: bold;
-        }}
-        QLineEdit[error="true"] {{
-            border: 1.5px solid {c['danger']};
         }}
         QLabel#fundHintLabel {{
             color: {c['text_secondary']};
