@@ -261,13 +261,37 @@ class GeneratedQssSanity(unittest.TestCase):
         from app.views.board_view import _board_qss
         from app.views.theme import AppTheme, primary_button_style
         from app.config import AppConfig
+        # F-09：不再只扫 3 个生成源——视图级 QSS 生成函数全部纳入
+        #（这类错误不会让任何断言失败，只有 Qt 往 stderr 丢一行告警，
+        # 然后整份样式表静默失效）。新增生成函数时在此登记。
+        from app.views.card_dialog import (
+            _dialog_style as card_dialog_style,
+            _flat_button_style as card_flat_style,
+            _primary_button_style as card_primary_style,
+            _remove_button_style as card_remove_style,
+            _selector_button_style as card_selector_style,
+        )
+        from app.views.quick_add_dialog import (
+            _input_dialog_style as input_dialog_style,
+            _primary_button_style as quick_primary_style,
+        )
+        from app.views.settings_dialog import SettingsDialog
         out = {}
         for mode in ("light", "dark"):
+            c = (AppConfig.DARK_COLORS if mode == "dark"
+                 else AppConfig.COLORS)
             AppTheme.set_mode(mode)
             out[f"theme:{mode}"] = AppTheme.global_qss()
             out[f"board:{mode}"] = _board_qss(mode)
-            out[f"primary:{mode}"] = primary_button_style(
-                AppConfig.DARK_COLORS if mode == "dark" else AppConfig.COLORS)
+            out[f"primary:{mode}"] = primary_button_style(c)
+            out[f"card_dialog:{mode}"] = card_dialog_style(c)
+            out[f"card_flat:{mode}"] = card_flat_style(c)
+            out[f"card_primary:{mode}"] = card_primary_style(c)
+            out[f"card_remove:{mode}"] = card_remove_style(c)
+            out[f"card_selector:{mode}"] = card_selector_style(c)
+            out[f"input_dialog:{mode}"] = input_dialog_style(c)
+            out[f"quick_primary:{mode}"] = quick_primary_style(c)
+            out[f"settings:{mode}"] = SettingsDialog._build_qss()
         return out
 
     def test_no_doubled_declarations(self):
