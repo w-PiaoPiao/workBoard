@@ -1365,6 +1365,10 @@ class BoardView(QWidget):
         """过滤生效期间新建的卡片临时豁免过滤（清过滤时一并失效）"""
         self._pinned_ids.add(card_id)
 
+    def _on_drag_blocked_toast(self) -> None:
+        """过滤态起拖被拒：解释原因（列身/卡片同一句，A-5 直连共用）"""
+        self.show_toast(tr("过滤/搜索状态下不可拖拽，清除过滤后可拖动"))
+
     def _on_label_clicked(self, key: str) -> None:
         """点卡片左缘色条按标签过滤全板；再点同色清除"""
         self._label_filter = None if self._label_filter == key else key
@@ -1525,10 +1529,7 @@ class BoardView(QWidget):
         collapsed_ids 由调用方一次读取传入（全量构建 10 列时省 10 次
         QSettings 读取 + json 解析）；None 时回退自查（兼容散建单列）。
         """
-        col = ListColumn(board_list)
-        col.signal_card_edit.connect(self._on_card_edit)
-        col.signal_card_done.connect(self._on_card_done)
-        col.signal_card_delete.connect(self._on_card_delete)
+        col = ListColumn(board_list, owner=self)   # A-5：卡片信号直连下游
         col.signal_card_move.connect(self.signal_card_move)
         col.signal_cards_move.connect(self.signal_cards_move)
         col.signal_list_move.connect(self.signal_list_move)
@@ -1536,28 +1537,11 @@ class BoardView(QWidget):
         col.signal_add_from_template.connect(self.signal_add_from_template)
         col.signal_title_changed.connect(self.signal_list_title_changed)
         col.signal_delete_list.connect(self.signal_list_delete)
-        col.signal_card_pomo.connect(self.signal_card_pomo)
-        col.signal_card_archive.connect(self.signal_card_archive)
-        col.signal_card_star.connect(self.signal_card_star)
-        col.signal_card_workdir_open.connect(self.signal_card_workdir_open)
-        col.signal_card_workdir_set.connect(self.signal_card_workdir_set)
-        col.signal_card_duplicate.connect(self.signal_card_duplicate)
-        col.signal_card_attachment_open.connect(self.signal_card_attachment_open)
-        col.signal_card_ctrl_clicked.connect(self._on_card_ctrl_clicked)
-        col.signal_card_shift_clicked.connect(self._on_card_shift_clicked)
-        col.signal_card_priority.connect(self.signal_card_priority)
-        col.signal_card_due_set.connect(self.signal_card_due_set)
         col.signal_files_dropped.connect(self.signal_files_dropped)
-        col.signal_card_save_template.connect(self.signal_card_save_template)
         # "移动到列表"复用拖拽落位信号（插到目标列顶部，index=0）
-        col.signal_card_move_to.connect(
-            lambda cid, tid: self.signal_card_move.emit(cid, tid, 0))
         # 标签过滤是纯视图态：内部消化，不冒泡控制器
-        col.signal_label_clicked.connect(self._on_label_clicked)
         # 过滤态起拖被拒：解释原因（列已禁 drop，用户只会看到禁止光标）
-        col.signal_drag_blocked.connect(
-            lambda: self.show_toast(
-                tr("过滤/搜索状态下不可拖拽，清除过滤后可拖动")))
+        col.signal_drag_blocked.connect(self._on_drag_blocked_toast)
         col.signal_collapsed_changed.connect(self.signal_list_collapsed)
         col.signal_fund_watch.connect(self.signal_list_fund_watch)
         col.signal_fund_export.connect(self.signal_list_fund_export)

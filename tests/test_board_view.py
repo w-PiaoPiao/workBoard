@@ -84,7 +84,7 @@ class BoardViewRefreshTest(unittest.TestCase):
         self.view.refresh(self.lists)
         col_a, col_b = self.view._columns
         # 点红色 → 只剩两张红标卡
-        col_a.signal_label_clicked.emit("red")
+        col_a._card_widgets[0].signal_label_clicked.emit("red")
         self.assertEqual(self.view._label_filter, "red")
         self.assertFalse(self.view._label_chip.isHidden())
         self.assertIn("红", self.view._label_chip.text())
@@ -92,10 +92,10 @@ class BoardViewRefreshTest(unittest.TestCase):
         self.assertEqual(self.widget_titles(col_b), [])
         self.assertIn("标签 红", self.view._stats_label.text())
         # 异色切换 → 只剩蓝标卡
-        col_a.signal_label_clicked.emit("blue")
+        col_a._card_widgets[0].signal_label_clicked.emit("blue")
         self.assertEqual(self.widget_titles(col_a), ["B"])
         # 再点同色清除 → 恢复全量
-        col_a.signal_label_clicked.emit("blue")
+        col_a._card_widgets[0].signal_label_clicked.emit("blue")
         self.assertIsNone(self.view._label_filter)
         self.assertTrue(self.view._label_chip.isHidden())
         self.assertEqual(self.widget_titles(col_a), ["A", "B"])
@@ -106,7 +106,7 @@ class BoardViewRefreshTest(unittest.TestCase):
         lst_a = self.lists[0]
         lst_a.cards[0].labels = ["teal"]
         self.view.refresh(self.lists)
-        self.view._columns[0].signal_label_clicked.emit("teal")
+        self.view._columns[0]._card_widgets[0].signal_label_clicked.emit("teal")
         self.assertEqual(self.view._label_filter, "teal")
         self.view._label_chip.click()
         self.assertIsNone(self.view._label_filter)
@@ -118,7 +118,7 @@ class BoardViewRefreshTest(unittest.TestCase):
         lst_a, lst_b = self.lists
         lst_a.cards[0].labels = ["orange"]
         self.view.refresh(self.lists)
-        self.view._columns[0].signal_label_clicked.emit("orange")
+        self.view._columns[0]._card_widgets[0].signal_label_clicked.emit("orange")
         self.assertEqual(self.widget_titles(self.view._columns[0]), ["A"])
         # 数据变更路径：refresh（stats 单趟统计）
         self.view.refresh(self.lists)

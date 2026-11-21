@@ -63,29 +63,12 @@ logger = logging.getLogger(__name__)
 class ListColumn(QFrame):
     """看板列表列（头部 + 卡片区 + 添加按钮）"""
 
-    signal_card_edit = Signal(object)
-    signal_card_done = Signal(str, bool)
-    signal_card_delete = Signal(str)
     signal_card_move = Signal(str, str, int)   # card_id, target_list_id, index
     signal_cards_move = Signal(list, str, int)  # card_ids, target_list_id, index（成组）
     signal_add_card = Signal(str)              # list_id
     signal_add_from_template = Signal(str, str)  # list_id, 模板名
     signal_title_changed = Signal(str, str)
     signal_delete_list = Signal(str)
-    signal_card_pomo = Signal(str)             # card_id
-    signal_card_archive = Signal(str)          # card_id
-    signal_card_star = Signal(str)             # card_id（星标 toggle）
-    signal_card_workdir_open = Signal(str)     # card_id（打开工作目录）
-    signal_card_workdir_set = Signal(str)      # card_id（右键快捷设置目录）
-    signal_card_duplicate = Signal(str)        # card_id（复制卡片）
-    signal_card_attachment_open = Signal(str)  # card_id（打开首个附件）
-    signal_card_ctrl_clicked = Signal(str)     # card_id（Ctrl/Cmd+单击 多选）
-    signal_card_shift_clicked = Signal(str)    # card_id（Shift+单击 范围多选）
-    signal_card_priority = Signal(str, int)    # card_id, priority（右键/键盘快捷编辑）
-    signal_card_due_set = Signal(str, str)     # card_id, ISO 日期（""=清除）
-    signal_card_move_to = Signal(str, str)     # card_id, target_list_id
-    signal_card_save_template = Signal(str)    # card_id（另存为模板）
-    signal_label_clicked = Signal(str)         # label key（点色条过滤）
     signal_drag_blocked = Signal()             # 过滤态下拖拽被拒（→ 看板 toast）
     signal_list_move = Signal(str, str, bool)  # moved_list_id, target_list_id, insert_before
     signal_collapsed_changed = Signal(str, bool)  # list_id, collapsed
@@ -97,9 +80,13 @@ class ListColumn(QFrame):
 
     COLLAPSED_HEIGHT = 52        # 折叠态高度（仅剩标题栏）
 
-    def __init__(self, board_list: BoardList, parent=None):
+    def __init__(self, board_list: BoardList, parent=None,
+                 owner: "BoardView | None" = None):
         super().__init__(parent)
         self._lst = board_list
+        # A-5/4.2：建卡处卡片信号直连的下游 BoardView（建列时传入；
+        # 父链解析作为兜底——测试直构列表时不经过 BoardView）
+        self._owner_bv = owner
         self._card_widgets: list[CardWidget] = []
         self._hint: QLabel | None = None
         self._collapsed = False
@@ -296,25 +283,39 @@ class ListColumn(QFrame):
 
     def _make_card_widget(self, card: Card,
                           in_done_column: bool = False) -> CardWidget:
+        """建卡并把卡片信号直连 BoardView（A-5/4.2）
+
+        此前经列层 ~17 个零加工转发信号二跳（cw → col → bv，信号与槽
+        各多一跳）。直连后列层只保留 move/collapse/files_dropped 与
+        列头族——带列身份加工的（add/template/title/fund 族）不在此列。
+        """
         cw = CardWidget(card, in_done_column=in_done_column)
-        cw.signal_edit_requested.connect(self.signal_card_edit)
-        cw.signal_done_toggled.connect(self.signal_card_done)
-        cw.signal_delete_requested.connect(self.signal_card_delete)
-        cw.signal_card_pomo.connect(self.signal_card_pomo)
-        cw.signal_card_archive.connect(self.signal_card_archive)
-        cw.signal_card_star.connect(self.signal_card_star)
-        cw.signal_card_workdir_open.connect(self.signal_card_workdir_open)
-        cw.signal_card_workdir_set.connect(self.signal_card_workdir_set)
-        cw.signal_card_duplicate.connect(self.signal_card_duplicate)
-        cw.signal_card_attachment_open.connect(self.signal_card_attachment_open)
-        cw.signal_card_ctrl_clicked.connect(self.signal_card_ctrl_clicked)
-        cw.signal_card_shift_clicked.connect(self.signal_card_shift_clicked)
-        cw.signal_card_priority.connect(self.signal_card_priority)
-        cw.signal_card_due_set.connect(self.signal_card_due_set)
-        cw.signal_card_move_to.connect(self.signal_card_move_to)
-        cw.signal_card_save_template.connect(self.signal_card_save_template)
-        cw.signal_label_clicked.connect(self.signal_label_clicked)
-        cw.signal_drag_blocked.connect(self.signal_drag_blocked)
+        bv = self._owner_bv or self._board_view()
+        if bv is None:      # 父链未挂 BoardView（隔离构造/测试）：卡片无下游
+            return cw
+        # 有加工的（补 list_id / 视图态切换）→ BoardView 的 _on_* 方法
+        cw.signal_edit_requested.connect(bv._on_card_edit)
+        cw.signal_done_toggled.connect(bv._on_card_done)
+        cw.signal_delete_requested.connect(bv._on_card_delete)
+        cw.signal_card_ctrl_clicked.connect(bv._on_card_ctrl_clicked)
+        cw.signal_card_shift_clicked.connect(bv._on_card_shift_clicked)
+        cw.signal_label_clicked.connect(bv._on_label_clicked)
+        # 零加工的 → 直连 BoardView 的同名出站信号（控制器侧接线不变）
+        cw.signal_card_pomo.connect(bv.signal_card_pomo)
+        cw.signal_card_archive.connect(bv.signal_card_archive)
+        cw.signal_card_star.connect(bv.signal_card_star)
+        cw.signal_card_workdir_open.connect(bv.signal_card_workdir_open)
+        cw.signal_card_workdir_set.connect(bv.signal_card_workdir_set)
+        cw.signal_card_duplicate.connect(bv.signal_card_duplicate)
+        cw.signal_card_attachment_open.connect(bv.signal_card_attachment_open)
+        cw.signal_card_priority.connect(bv.signal_card_priority)
+        cw.signal_card_due_set.connect(bv.signal_card_due_set)
+        cw.signal_card_save_template.connect(bv.signal_card_save_template)
+        # "移动到列表"复用拖拽落位信号（插到目标列顶部，index=0）
+        cw.signal_card_move_to.connect(
+            lambda cid, tid: bv.signal_card_move.emit(cid, tid, 0))
+        # 过滤态起拖被拒：与列身拖拽被拒同一句解释（board_view._make_column 同款）
+        cw.signal_drag_blocked.connect(bv._on_drag_blocked_toast)
         return cw
 
     def move_card_focus(self, from_card: "CardWidget", step: int) -> None:
