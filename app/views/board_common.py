@@ -96,6 +96,8 @@ def _begin_list_drag(source: QWidget, board_list: BoardList) -> None:
     if pixmap.height() > max_h:
         # 列头原样保留，其余以圆角灰底补足到 max_h：视觉上是"缩短的列"
         header = getattr(source, "_header", None)
+        if header is None and hasattr(source, "_start_rename"):
+            header = source   # A-14：列头自身起拖（此前恒 None,ghost 头高 0）
         header_h = header.height() if header is not None else 0
         header_h = min(max(header_h, 0), max_h)
         ghost = QPixmap(pixmap.width(), max_h)

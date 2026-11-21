@@ -73,7 +73,7 @@ class SkinsMixin(_SkinsMixinBase):
     # 视觉皮肤表
     # ══════════════════════════════════════════════════════════
     #
-    # 结构：{key: {"name": 中文名, "light": 色表, "dark": 色表, "shape": 造型}}
+    # 结构：{key: {"light": 色表, "dark": 色表, "shape": 造型}}
     #
     # - 色表**键集合必须与 COLORS 完全一致**：`AppTheme.global_qss` /
     #   `_board_qss` 按固定键名插值，缺一个键就是运行期 KeyError 或空串
@@ -633,7 +633,6 @@ class SkinsMixin(_SkinsMixinBase):
     # ── 桌宠皮肤（key → 配色；全部 RGBA 元组，QColor(*value) 使用）──
     PET_SKINS = {
         "milk": {   # 默认：奶白 + 黄油耳朵
-            "name": "奶糖",
             "body_top": (255, 247, 234, 255),
             "body_bottom": (255, 227, 194, 255),
             "outline": (138, 90, 43, 255),
@@ -644,7 +643,6 @@ class SkinsMixin(_SkinsMixinBase):
             "sweat": (150, 205, 255, 200),
         },
         "snow": {   # 雪兔：白 + 粉耳
-            "name": "雪团",
             "body_top": (255, 255, 255, 255),
             "body_bottom": (238, 244, 250, 255),
             "outline": (122, 138, 158, 255),
@@ -655,7 +653,6 @@ class SkinsMixin(_SkinsMixinBase):
             "sweat": (130, 185, 235, 200),
         },
         "choco": {  # 可可：焦糖棕
-            "name": "可可",
             "body_top": (214, 171, 132, 255),
             "body_bottom": (174, 124, 88, 255),
             "outline": (94, 60, 36, 255),
@@ -666,7 +663,6 @@ class SkinsMixin(_SkinsMixinBase):
             "sweat": (150, 205, 255, 200),
         },
         "midnight": {   # 子夜：黑猫 + 琥珀眼
-            "name": "子夜",
             "body_top": (64, 70, 92, 255),
             "body_bottom": (44, 48, 66, 255),
             "outline": (20, 24, 36, 255),

@@ -373,8 +373,8 @@ class CardDialog(QDialog):
         if has_due:
             qdate = QDate.fromString(card.due_date, "yyyy-MM-dd")
             if not qdate.isValid():
-                # 非法日期按"未设置"处理：QDateEdit 会忽略 invalid 并保留
-                # 占位日期，保存时把原值改写成 2000-01-01
+                # 非法日期按"未设置"处理（due_cleared=True）：显示占位
+                # 值但不落库——保存时 due_date=None 清除，与手动清空同路
                 has_due = False
         self._due_cleared = not has_due
         if has_due:
@@ -415,6 +415,7 @@ class CardDialog(QDialog):
         self._due_toggle_btn = QPushButton()
         self._due_toggle_btn.setFlat(True)
         self._due_toggle_btn.setCursor(Qt.PointingHandCursor)
+        self._flat_buttons.append(self._due_toggle_btn)   # D-13：与其它扁平钮同受主题下发
         self._due_toggle_btn.clicked.connect(self._on_toggle_due)
         bottom = QHBoxLayout()
         bottom.addWidget(self._due_toggle_btn)

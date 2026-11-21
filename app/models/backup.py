@@ -16,6 +16,8 @@ attachments/<卡id>/<文件>），恢复 = 退出应用后解压覆盖数据目�
 from __future__ import annotations
 
 import re
+import os
+from uuid import uuid4
 import zipfile
 from pathlib import Path
 
@@ -55,7 +57,18 @@ def create_workspace_backup(dest: Path, data_dir: Path | None = None) -> int:
     if not files:
         raise ValueError("数据目录里没有可备份的内容")
     dest = Path(dest)
-    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
-        for src, arcname in files:
-            zf.write(src, arcname)
+    # E-15：tmp 直写 + testzip 完整性校验 + 单次 rename——进程中断不再
+    # 留半截 zip 冒充完整备份
+    tmp = dest.with_name(dest.name + f".tmp.{os.getpid()}.{uuid4().hex}")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            for src, arcname in files:
+                zf.write(src, arcname)
+        bad = zipfile.ZipFile(tmp).testzip()
+        if bad is not None:
+            raise OSError(f"备份完整性校验失败: {bad}")
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
     return len(files)

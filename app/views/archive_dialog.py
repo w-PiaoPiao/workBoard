@@ -189,6 +189,7 @@ class ArchiveDialog(QDialog):
         # 不在本阶段写作用域内（读屏靠条目文本本身播报当前值）
         self._sort_combo = ComboBox()   # 滚轮不改值（防悬停误触）
         self._sort_combo.setCursor(Qt.PointingHandCursor)
+        self._sort_combo.setAccessibleName(tr("排序"))   # D-16：词条已入库,读屏名接上
         for value, label in (("default", tr("默认顺序")),
                              ("title", tr("按标题")),
                              ("origin", tr("按来源列")),

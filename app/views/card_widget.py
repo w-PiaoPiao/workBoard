@@ -11,7 +11,6 @@ _fmt_due / _fmt_fund_* 等 tooltip 格式化与 _PRIORITY_TONES 语义色一并�
 from __future__ import annotations
 
 import json
-import zlib
 from datetime import date, timedelta
 from functools import lru_cache
 

@@ -239,7 +239,9 @@ class Workspace:
             found.append((mtime, BoardMeta(
                 id=bid,
                 name=str(doc.get("name", "") or ""),
-                created_at=str(doc.get("saved_at", "") or ""))))
+                # E-14 口径登记：板文件只有 saved_at(最后保存时间)，无独立 created_at；
+        # 字段名沿用 created_at 仅作展示/排序，勿当作真实创建时间
+        created_at=str(doc.get("saved_at", "") or ""))))
         found.sort(key=lambda item: item[0])
         return [meta for _, meta in found]
 
@@ -267,6 +269,27 @@ class Workspace:
             self.boards_dir.mkdir(parents=True, exist_ok=True)
         except OSError as e:
             logger.error("创建看板目录失败: %s (%s)", self.boards_dir, e)
+        self._sweep_stale_tmp()
+
+    def _sweep_stale_tmp(self) -> None:
+        """清扫崩溃遗留的 *.tmp.* 原子写中间文件（E-11）
+
+        atomic_write_json 崩溃/断电窗口会留下 <name>.tmp.<pid>.<uuid>，
+        无人认领且永不自愈；删板清理族也不含它们。启动扫一次，静默清。
+        """
+        import re as _re
+        pat = _re.compile(r"\.tmp\.\d+\.[0-9a-f]{32}$")
+        for d in (self._data_dir, self.boards_dir):
+            try:
+                stale = [p for p in d.glob("*.tmp.*") if pat.search(p.name)]
+            except OSError:
+                continue
+            for p in stale:
+                try:
+                    p.unlink()
+                    logger.warning("已清扫崩溃遗留临时文件: %s", p.name)
+                except OSError:
+                    pass
 
     # ── 查询 ──────────────────────────────────────────────
 

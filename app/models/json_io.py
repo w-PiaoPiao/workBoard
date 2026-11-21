@@ -295,8 +295,10 @@ def list_snapshots(path: Path) -> list[dict]:
             if not isinstance(raw_lists, list):
                 raise ValueError("快照缺少 lists 结构")
             lists = len(raw_lists)
-            cards = sum(len(lst.get("cards") or [])
-                        for lst in raw_lists if isinstance(lst, dict))
+            cards = sum(len(lst["cards"])
+                        for lst in raw_lists
+                        if isinstance(lst, dict)
+                        and isinstance(lst.get("cards"), list))
         except (OSError, json.JSONDecodeError, ValueError,
                 AttributeError, TypeError, RecursionError):
             unreadable = True
@@ -326,6 +328,10 @@ def restore_from_backup(store_path: Path, backup: Path) -> bool:
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("备份内容不是对象")
+        if not isinstance(data.get("lists"), list):
+            # E-16：与 list_snapshots 同深——有 id 无 lists 的半截文件
+            # 恢复成"空板"会让用户误以为数据还在
+            raise ValueError("备份缺少 lists 结构")
     except (OSError, json.JSONDecodeError, ValueError, RecursionError) as e:
         logger.error("备份文件无法解析，恢复失败: %s (%s)", backup, e)
         return False

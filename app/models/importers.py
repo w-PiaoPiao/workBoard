@@ -317,7 +317,9 @@ def board_from_csv(text: str, fallback_title: str = "") -> tuple[Board, str]:
     header = [h.lstrip("\ufeff").strip() for h in header]
     if _CSV_REQUIRED_COL not in header:
         raise ValueError("缺少「标题」列，不是本应用导出的 CSV 格式")
-    col = {name: i for i, name in enumerate(header)}
+    col: dict[str, int] = {}
+    for i, name in enumerate(header):   # E-13：重复列名保留首列(后者遮蔽会让用户第一眼看到的列失效)
+        col.setdefault(name, i)
 
     lists_by_title: dict[str, BoardList] = {}
     order: list[str] = []

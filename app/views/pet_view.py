@@ -713,7 +713,8 @@ class PetView(QWidget):
             self._active_action.deleteLater()   # 打断的动画组否则随 parent 常驻
             self._active_action = None
         if self._hover_anim is not None:
-            self._hover_anim.stop()   # finished 回调自行解冻呼吸
+            self._hover_anim.stop()   # stop() 不发 finished（仅自然结束才发）；
+                                      # 呼吸解冻靠本方法开头的 _breath_frozen 复位
         if self._celebrating is not None:
             # 断开 finished 再停，避免回调里重新拉起待机动画
             self._celebrating.finished.disconnect(self._on_celebrate_finished)
@@ -823,7 +824,7 @@ class PetView(QWidget):
     # ── 更新 ──────────────────────────────────────────────
 
     def update_count(self, count: int) -> None:
-        """更新角标为当前卡片总数；0 张时隐藏角标
+        """更新角标为**今日聚焦**卡数（逾期/截止不用它）；0 张时隐藏角标
 
         只动角标不动主题：样式随主题切换回调下发，此前每次计数都
         reapply_theme（重拼全局 QSS + setStyleSheet re-polish）是

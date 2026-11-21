@@ -256,7 +256,7 @@ class BulkAddDialog(QDialog):
         self._edit = QPlainTextEdit()
         self._edit.setPlaceholderText(
             tr("例：\n明天 交周报 !P1 #红\n周五 复盘会\n采购打印机"))
-        self._edit.setFixedHeight(160)
+        self._edit.setMinimumHeight(160)   # D-12：可长高——上限 100 行,定高只够 8 行校对
         self._edit.textChanged.connect(self._on_text_changed)
         if prefill:
             self._edit.setPlainText(prefill)

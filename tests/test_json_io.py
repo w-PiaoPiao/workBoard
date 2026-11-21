@@ -77,15 +77,17 @@ class RestoreDoesNotPollutePrevTest(unittest.TestCase):
         store = self.dir / "b.json"
         store.write_text("{ broken", encoding="utf-8")     # 坏主文件
         prev = self.dir / "b.json.prev"
-        prev.write_text(json.dumps({"v": "prev"}), encoding="utf-8")
+        prev.write_text(json.dumps({"v": "prev", "lists": []}), encoding="utf-8")
         snap = self.dir / "b.json.snap.1.bak"
-        snap.write_text(json.dumps({"v": "snap"}), encoding="utf-8")
+        snap.write_text(json.dumps({"v": "snap", "lists": []}), encoding="utf-8")
 
         self.assertTrue(json_io.restore_from_backup(store, snap))
 
         # 主文件 = 恢复内容；.prev 仍是原来的好副本（未被坏文件覆盖）
-        self.assertEqual(json.loads(store.read_text("utf-8")), {"v": "snap"})
-        self.assertEqual(json.loads(prev.read_text("utf-8")), {"v": "prev"})
+        self.assertEqual(json.loads(store.read_text("utf-8")),
+                         {"v": "snap", "lists": []})
+        self.assertEqual(json.loads(prev.read_text("utf-8")),
+                         {"v": "prev", "lists": []})
 
 
 if __name__ == "__main__":

@@ -4,6 +4,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:   # B-13：仅注解用（惰性对话框真实 import 在各打开方法内）
+    from app.views.archive_dialog import ArchiveDialog
+    from app.views.settings_dialog import SettingsDialog
+    from app.views.today_popover import TodayPopover
+
 import csv
 import json
 import logging

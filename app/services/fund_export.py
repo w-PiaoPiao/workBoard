@@ -15,11 +15,15 @@ from app.models.board import FUND_KIND_LABELS, FUND_STEP_TEMPLATES, BoardList
 
 logger = logging.getLogger(__name__)
 
-# 环节并集列序（见模块 docstring）：常务会前 15 环节 + 财政二次去函 + 尾段 3 环节
+# 环节并集列序（见模块 docstring）：常务会"会签下达文件"之前的环节
+# + 财政二次去函 + 其后环节。按**锚点环节名**切分而非魔法数切片——
+# 模板环节增删时切片会静默错位（F-17）。
+_SPLIT_AT = "会签下达文件"
+_regular = FUND_STEP_TEMPLATES["regular"]
+assert _regular.count(_SPLIT_AT) == 1, "锚点环节不在常务会模板中,FUND_EXPORT_STEPS 需人工复核"
+_at = _regular.index(_SPLIT_AT)
 FUND_EXPORT_STEPS: list[str] = (
-    FUND_STEP_TEMPLATES["regular"][:15]
-    + ["财政二次去函"]
-    + FUND_STEP_TEMPLATES["regular"][15:]
+    _regular[:_at] + ["财政二次去函"] + _regular[_at:]
 )
 
 _HEADERS = ["卡片标题", "类型", "备注"] + FUND_EXPORT_STEPS

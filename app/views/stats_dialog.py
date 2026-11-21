@@ -251,14 +251,6 @@ class StatsDialog(QDialog):
         AppTheme.register(self.reapply_theme)
         self.reapply_theme()
 
-    def retexts(self) -> None:
-        self.setWindowTitle(tr("统计"))
-        self._trend_title.setText(tr("最近 30 天完成趋势"))
-        self._label_title.setText(tr("标签分布"))
-        self._list_title.setText(tr("列表分布"))
-        self._pomo_title.setText(tr("番茄专注"))
-        self.reapply_theme()
-
     def set_summary(self, summary: dict | None) -> None:
         """注入 compute_stats 产物并重渲染（None = 空态）"""
         if not summary:

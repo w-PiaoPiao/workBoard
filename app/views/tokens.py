@@ -8,9 +8,8 @@
 
 密度档位（`AppConfig.get_ui_scale()`）
 --------------------------------------
-`compact` 0.92 / `normal` 1.00 / `comfortable` 1.12。阶段 1 先建好换算通道，
-配置键与设置项在阶段 7 落地；在那之前 `get_ui_scale()` 缺省返回 `normal`，
-因此**本模块当前是恒等变换**，不产生任何视觉变化。
+`compact` 0.92 / `normal` 1.00 / `comfortable` 1.12。配置键与设置项已落地
+（设置 → 界面密度三档），换算按当前档位实际生效。
 
 两条硬约束
 ----------
@@ -44,8 +43,6 @@ FOCUS_RING_WIDTH = 1.5
 def scale() -> str:
     """当前密度档位（非法值回退 normal）
 
-    `get_ui_scale` 在阶段 7 之前不存在，故用 getattr 兜底——本模块是 QSS
-    生成路径上的依赖，不能因为偏好键还没落地就抛异常。
     """
     getter = getattr(AppConfig, "get_ui_scale", None)
     value = getter() if callable(getter) else _DEFAULT_SCALE
@@ -175,7 +172,7 @@ def _current_skin() -> str:
         from app.views.theme import AppTheme
         return AppTheme.skin()
     except Exception:   # noqa: BLE001 — 主题模块未就绪（早期导入/测试）
-        getter = getattr(AppConfig, "get_ui_skin", None)
+        value = AppConfig.get_ui_skin()
         return getter() if callable(getter) else AppConfig.UI_SKIN_DEFAULT
 
 
