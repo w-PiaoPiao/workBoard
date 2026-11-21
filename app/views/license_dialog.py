@@ -80,7 +80,8 @@ class LicenseDialog(QDialog):
         self._docs = license_documents()
         self._load()
         self.reapply_theme()
-        AppTheme.register(self.reapply_theme)
+        from app.views.theme import register_dialog
+        register_dialog(self)
 
     # ── 内容 ──────────────────────────────────────────────
 

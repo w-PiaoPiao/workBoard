@@ -570,7 +570,8 @@ class CardDialog(QDialog):
             self._mac_save_shortcut.activated.connect(self._on_save)
 
         self.reapply_theme()
-        AppTheme.register(self.reapply_theme)
+        from app.views.theme import register_dialog
+        register_dialog(self)
 
         # D-3 脏检查基线：初始表单指纹在全部控件就位后记录——拒绝路径
         # （Esc/X/取消）有差异弹确认，Esc 不再静默丢弃整份清单与长备注

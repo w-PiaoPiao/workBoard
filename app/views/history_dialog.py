@@ -162,7 +162,8 @@ class HistoryDialog(QDialog):
         root.addLayout(foot)
 
         self._last_items: list[dict] | None = None
-        AppTheme.register(self.reapply_theme)
+        from app.views.theme import register_dialog
+        register_dialog(self)
         self.reapply_theme()
 
     def retexts(self) -> None:

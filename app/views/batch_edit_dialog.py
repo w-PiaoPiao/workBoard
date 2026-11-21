@@ -141,7 +141,8 @@ class BatchEditDialog(QDialog):
         self.reapply_theme()
         # D-4：注册主题回调——打开期间切深浅色，样式跟着全局 QSS 一起变
         #（card_dialog 同款；漏注册的对话框会半新半旧）
-        AppTheme.register(self.reapply_theme)
+        from app.views.theme import register_dialog
+        register_dialog(self)
 
     # ── 交互 ──────────────────────────────────────────────
 

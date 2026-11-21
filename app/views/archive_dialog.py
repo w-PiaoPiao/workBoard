@@ -226,7 +226,8 @@ class ArchiveDialog(QDialog):
         self._empty_hint: QLabel | None = None
         self._last_items: list | None = None
         self._last_weekly = 0
-        AppTheme.register(self.reapply_theme)
+        from app.views.theme import register_dialog
+        register_dialog(self)
         self.reapply_theme()
 
     def retexts(self) -> None:

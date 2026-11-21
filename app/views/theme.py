@@ -549,3 +549,18 @@ def form_dialog_style(c: dict) -> str:
             border: 1.5px solid {c['danger']};
         }}
     """
+
+
+def register_dialog(dialog) -> None:
+    """对话框主题回调统一注册入口（D-10/4.8）
+
+    漏注册的对话框在打开期间切深浅色会半新半旧（D-4 曾修两处漏网）。
+    统一走这里：带 reapply_theme 才注册，写错回调名当场 AttributeError，
+    不再静默漏。宿主常驻视图（BoardView/PetView）的既有直接注册不受影响。
+    """
+    reapply = getattr(dialog, "reapply_theme", None)
+    if reapply is None:
+        raise TypeError(
+            f"{type(dialog).__name__} 没有 reapply_theme()——主题回调"
+            "无从注册；如确无主题相关样式，不必调用本函数")
+    AppTheme.register(reapply)
