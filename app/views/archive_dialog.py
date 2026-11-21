@@ -28,39 +28,9 @@ from app.config import AppConfig
 from app.i18n import tr
 from app.models.board import BoardList, Card
 from app.views import icons, tokens
-from app.views.controls import ComboBox
+from app.views.controls import ElidedLabel, ComboBox
 from app.views.theme import AppTheme
 
-
-class _ElidedLabel(QLabel):
-    """单行标签：宽度不足时省略号截断（归档标题 / 来源列表名）
-
-    此前是普通 QLabel：最小宽度等于整段文本宽度，布局压不下去，长标题
-    会把「恢复」按钮整个挤出可视区——归档了长标题卡片就等于恢复不了。
-    sizeHint 由 Ignored 策略让位给布局（stretch 决定谁被压缩）。
-
-    min_width 给"必须看得见"的标签留底：Ignored 策略 + stretch 0 的标签
-    会被压缩到 0 宽彻底消失——来源列名就是这样在带长标题的行里不见的，
-    而"按来源列排序"排的正是这个看不见的字段。
-    """
-
-    def __init__(self, text: str = "", parent=None, min_width: int = 0):
-        super().__init__(text, parent)   # 先摆全文，首次布局后再按宽度截断
-        self._full = text
-        self.setSizePolicy(QSizePolicy.Policy.Ignored,
-                           QSizePolicy.Policy.Preferred)
-        self.setMinimumWidth(min_width)
-        self.setToolTip(text)
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._apply_elide()
-
-    def _apply_elide(self) -> None:
-        if self.width() <= 0:      # 尚未参与布局：保持全文
-            return
-        fm = self.fontMetrics()
-        self.setText(fm.elidedText(self._full, Qt.ElideRight, self.width()))
 
 
 class _ArchiveRow(QFrame):
@@ -87,13 +57,13 @@ class _ArchiveRow(QFrame):
             lay.addWidget(self._done_mark, 0)
         else:
             self._done_mark = None
-        self._title = _ElidedLabel(card.title)
+        self._title = ElidedLabel(card.title)
         self._title.setObjectName("archiveTitle")
         # 来源列表名封顶：长列表名同样不得挤走「恢复」；下限保证它
         # 在带长标题的行里也看得见（排序维度之一，不能是隐形字段）。
         # 策略回落到 Preferred：Ignored 策略下布局会无视 minimumWidth，
         # 该标签仍会被压成一条缝（实测 52px 下限被压到 10px 上下）
-        self._origin = _ElidedLabel(lst.title, min_width=52)
+        self._origin = ElidedLabel(lst.title, min_width=52)
         self._origin.setObjectName("archiveOrigin")
         self._origin.setSizePolicy(QSizePolicy.Policy.Preferred,
                                    QSizePolicy.Policy.Preferred)

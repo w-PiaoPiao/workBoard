@@ -14,8 +14,8 @@ from PySide6.QtCore import (QPointF, QEasingCurve, QEvent, QRect, QRectF, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox,
-                               QDateEdit, QFrame, QHBoxLayout, QPushButton,
-                               QSpinBox)
+                               QDateEdit, QFrame, QHBoxLayout, QLabel,
+                               QPushButton, QSizePolicy, QSpinBox)
 
 from app.config import AppConfig
 from app.i18n import tr
@@ -585,3 +585,34 @@ _CHECK_PENS: dict = {}
 # （hex 键随主题切换自动换 key，同 _CHECK_PEN 的类常量范式，但颜色取自
 # 主题调色板，不能一次性定为类常量）
 _CHECK_BOX_PENS: dict[str, QPen] = {}
+
+
+class ElidedLabel(QLabel):
+    """单行标签：宽度不足时省略号截断（D-9/4.7 自 archive_dialog 提升）
+
+    此前是普通 QLabel：最小宽度等于整段文本宽度，布局压不下去，长标题
+    会把同行按钮挤出可视区。sizeHint 由 Ignored 策略让位给布局（stretch
+    决定谁被压缩）。
+
+    min_width 给"必须看得见"的标签留底：Ignored 策略 + stretch 0 的标签
+    会被压缩到 0 宽彻底消失——归档对话框的"来源列名"就是这样在带长
+    标题的行里不见的。
+    """
+
+    def __init__(self, text: str = "", parent=None, min_width: int = 0):
+        super().__init__(text, parent)   # 先摆全文，首次布局后再按宽度截断
+        self._full = text
+        self.setSizePolicy(QSizePolicy.Policy.Ignored,
+                           QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(min_width)
+        self.setToolTip(text)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_elide()
+
+    def _apply_elide(self) -> None:
+        if self.width() <= 0:      # 尚未参与布局：保持全文
+            return
+        fm = self.fontMetrics()
+        self.setText(fm.elidedText(self._full, Qt.ElideRight, self.width()))
