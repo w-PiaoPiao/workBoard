@@ -63,6 +63,26 @@ class TrafficLightsPaintTest(unittest.TestCase):
             self.assertTrue(r.right() <= self.tl.width())
             self.assertEqual(r.height(), 12)
 
+    def test_hit_pad_reaches_24px_target(self):
+        """C-4：命中区 12px 圆 + 2×HIT_PAD 外扩 ≥ 24px 可点击标准"""
+        self.assertGreaterEqual(self.tl._circle_rect(0).width()
+                                + 2 * self.tl._HIT_PAD, 24)
+
+    def test_accessible_name_set_and_follows_language(self):
+        """C-4：自绘三键靠 accessibleName 供读屏，随 reapply_texts 刷新"""
+        from app import i18n
+        self.assertTrue(self.tl.accessibleName())
+        i18n.set_lang("en")
+        try:
+            self.tl.reapply_texts()
+            en_name = self.tl.accessibleName()
+        finally:
+            i18n.set_lang("zh")
+            self.tl.reapply_texts()
+        self.assertFalse(any("\u4e00" <= ch <= "\u9fff" for ch in en_name),
+                         f"英文读屏名仍含中文：{en_name}")
+        self.assertTrue(self.tl.accessibleName())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

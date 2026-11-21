@@ -52,6 +52,10 @@ def main():
     # ── 单实例锁 ──────────────────────────────────────────
     from PySide6.QtCore import QLockFile
 
+    # 语言先于任何 UI（含下方的数据目录报错框）确定（B-15）：报错框在
+    # set_lang 之前弹出，英文用户看到的是中文
+    i18n.set_lang(AppConfig.get_language())
+
     try:
         AppConfig.ensure_data_dir()
     except OSError as e:
@@ -83,9 +87,7 @@ def main():
     except OSError as e:
         logging.warning("日志文件不可用: %s", e)
 
-    # 语言先于任何 UI（含锁冲突提示框）确定（QSettings 已按数据目录定位好）
-    i18n.set_lang(AppConfig.get_language())
-
+    # 语言已在数据目录检查前设置（见上）；此处仅保留回退说明注释
     if AppConfig.DATA_DIR_FALLBACK:
         logging.warning("默认数据目录不可写，已改用便携目录: %s",
                         AppConfig.DATA_DIR)

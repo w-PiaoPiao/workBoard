@@ -71,6 +71,11 @@ class WindowControls(QWidget):
         """主题切换时刷新绘制（颜色在 paintEvent 实时取）"""
         self.update()
 
+    def reapply_texts(self) -> None:
+        """语言切换：读屏名取当前语言（C-6，与 macOS 交通灯同款）"""
+        self.setAccessibleName(
+            tr("窗口控制：折叠为桌宠、最大化/还原、最小化到托盘"))
+
     # ── 绘制 ──────────────────────────────────────────────
 
     def paintEvent(self, event) -> None:

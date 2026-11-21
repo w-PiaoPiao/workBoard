@@ -3947,6 +3947,9 @@ class BoardView(QWidget):
         lights = getattr(self, "_traffic_lights", None)
         if lights is not None:
             lights.reapply_texts()
+        win_controls = getattr(self, "_window_controls", None)
+        if win_controls is not None:
+            win_controls.reapply_texts()   # C-6：Windows 三键读屏名随语言
         self._empty_title.setText(tr("看板还是空的"))
         self._empty_sub.setText(tr("创建第一列开始整理，或从模板 / 外部看板导入"))
         self._empty_cta.setText(tr("创建第一列"))

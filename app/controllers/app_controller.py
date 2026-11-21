@@ -780,6 +780,10 @@ class AppController(QObject):
         self._apply_board_to_ui()
         self._refresh_archive()
         self._refresh_calendar()
+        # B-8：统计/历史对话框若开着，删除会改变两边的口径——与
+        # _activate_board 的刷新对齐，否则浮着的统计仍显示已删板数据
+        self._refresh_history()
+        self._refresh_stats()
         self._notify(tr("已删除看板"))
 
     # 导入文件大小上限（E-10）：误选数 GB 文件全量载入会拖死 UI 线程甚至
@@ -1986,7 +1990,7 @@ class AppController(QObject):
     def _on_shortcuts_open(self) -> None:
         # 文本输入中的 ? 是普通字符，不弹速查（对话框内的输入也一样）
         fw = QApplication.focusWidget()
-        if isinstance(fw, (QLineEdit, QPlainTextEdit, QTextEdit)):
+        if isinstance(fw, self._TEXT_WIDGET_TYPES):
             return
         if QApplication.activeModalWidget() is not None:
             # 模态对话框开着时焦点可能落在按钮/复选上：再叠一个速查窗
@@ -2690,16 +2694,21 @@ class AppController(QObject):
             act.setChecked(mode == "dark")
             act.blockSignals(False)
 
+    # 文本控件白名单（B-14）：编辑操作路由/paste 判定共用一处。QTextEdit
+    # 与 QPlainTextEdit 是两个独立类（无继承），漏写会让备注富文本框里的
+    # ⌘V/剪切/全选落到"看板粘贴建卡"
+    _TEXT_WIDGET_TYPES = (QLineEdit, QPlainTextEdit, QTextEdit)
+
     def _edit_focus_widget(self, method: str) -> None:
         """把标准编辑操作应用到当前聚焦的文本控件"""
         fw = QApplication.focusWidget()
-        if isinstance(fw, (QLineEdit, QPlainTextEdit)):
+        if isinstance(fw, self._TEXT_WIDGET_TYPES):
             getattr(fw, method)()
 
     def _on_paste_action(self) -> None:
         """粘贴：文本框优先，否则看板粘贴建卡（macOS 菜单路径）"""
         fw = QApplication.focusWidget()
-        if isinstance(fw, (QLineEdit, QPlainTextEdit)):
+        if isinstance(fw, self._TEXT_WIDGET_TYPES):
             fw.paste()
             return
         self._on_paste_create()

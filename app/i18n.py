@@ -499,6 +499,10 @@ _zh_en: dict[str, str] = {
         "board.",
     "已损坏并隔离": "was corrupted and quarantined",
     "暂时无法读取": "can't be read right now",
+    "窗口控制：关闭、折叠为桌宠、最大化/还原":
+        "Window controls: close, collapse to pet, maximize/restore",
+    "窗口控制：折叠为桌宠、最大化/还原、最小化到托盘":
+        "Window controls: collapse to pet, maximize/restore, minimize to tray",
     "{n} 块看板文件损坏已隔离，数据目录留有副本":
         "{n} board file(s) were corrupted and quarantined — "
         "copies are kept in the data folder",

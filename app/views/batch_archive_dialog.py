@@ -108,6 +108,8 @@ class BatchArchiveDialog(QDialog):
 
         self._update_state()
         self.reapply_theme()
+        # D-4：注册主题回调（batch_edit_dialog 同款注释）
+        AppTheme.register(self.reapply_theme)
 
     # ── 交互 ──────────────────────────────────────────────
 

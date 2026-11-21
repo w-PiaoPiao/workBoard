@@ -33,8 +33,9 @@ class TrafficLights(QWidget):
     _TIP_DELAY_MS = 600
     # 命中区外扩：12px 是 macOS 红绿灯的规范**观感**尺寸，但 12px 的命中区
     # 远低于 24px 可点击标准，且圆与圆之间的 8px 间隙原本是死区。
-    # 保持视觉不变，只把判定矩形四周外扩。
-    _HIT_PAD = 5.0
+    # 保持视觉不变，只把判定矩形四周外扩。5→6（C-4）：12+2×6=24px 整，
+    # 命中区达到无障碍可点击标准的下限
+    _HIT_PAD = 6.0
 
     @staticmethod
     def _tip_texts() -> tuple[str, str, str]:
@@ -54,6 +55,8 @@ class TrafficLights(QWidget):
         self._tip_timer.setSingleShot(True)
         self._tip_timer.setInterval(self._TIP_DELAY_MS)
         self._tip_timer.timeout.connect(self._show_hover_tip)
+        # 自绘三键不是子控件、无文本内容，读屏只能靠整体 accessibleName（C-4）
+        self.setAccessibleName(tr("窗口控制：关闭、折叠为桌宠、最大化/还原"))
 
     # ── 几何 ──────────────────────────────────────────────
 
@@ -130,9 +133,11 @@ class TrafficLights(QWidget):
             QToolTip.showText(pos, self._tip_text, self)
 
     def reapply_texts(self) -> None:
-        """语言切换：悬停中提示文本取当前语言"""
+        """语言切换：悬停提示与读屏名取当前语言（C-4）"""
+        names = self._tip_texts()
         if self._hover >= 0:
-            self._tip_text = self._tip_texts()[self._hover]
+            self._tip_text = names[self._hover]
+        self.setAccessibleName(tr("窗口控制：关闭、折叠为桌宠、最大化/还原"))
 
     def mouseMoveEvent(self, event) -> None:
         idx = self._index_at(event.position())

@@ -110,11 +110,21 @@ class _TitleLabel(QLabel):
         super().__init__(text, parent)
         self.setWordWrap(True)
         self.setCursor(Qt.PointingHandCursor)
+        # 键盘可达（D-6）：Tab 能到、Enter/Space 触发——鼠标侧的"点标题
+        # 打开卡片"不应是唯一入口（calendar 的 _Chip 同范式）
+        self.setFocusPolicy(Qt.StrongFocus)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class _PopRow(QFrame):
