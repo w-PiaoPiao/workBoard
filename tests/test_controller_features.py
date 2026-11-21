@@ -33,6 +33,7 @@ from app.controllers.app_controller import AppController
 from app.models.board import BoardList, Card
 from app import i18n
 import app.controllers.app_controller as controller_mod
+import app.controllers.import_export as ie_mod
 import app.views.board_view as board_view_mod
 import app.views.theme as theme_mod
 from app.views.card_dialog import CardDialog
@@ -906,7 +907,7 @@ class ControllerFeatureTest(unittest.TestCase):
         calls = []
         with patch.object(QFileDialog, "getSaveFileName",
                           return_value=(str(target), "ZIP (*.zip)")), \
-                patch.object(controller_mod, "create_workspace_backup",
+                patch.object(ie_mod, "create_workspace_backup",
                              side_effect=lambda p: calls.append(p) or 3), \
                 patch.object(QDesktopServices, "openUrl"), \
                 patch.object(self.c, "_notify") as notify:
