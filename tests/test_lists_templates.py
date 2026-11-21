@@ -30,6 +30,7 @@ from app.config import AppConfig
 from app.models import templates as templates_mod
 from app.models.board import BoardList, Card
 from app.views import board_view as board_view_mod  # noqa: F401
+from app.views import list_column as list_column_mod  # noqa: F401
 from app.views import card_widget as card_widget_mod
 from app.views.board_view import BoardView
 from tests import capture_notifications, restore_notify
@@ -180,7 +181,7 @@ class AddCardButtonTest(unittest.TestCase):
 
         got = []
         self.view.signal_card_add.connect(got.append)
-        with patch.object(board_view_mod, "_popup_menu", fake):
+        with patch.object(list_column_mod, "_popup_menu", fake):
             self.col._on_add_clicked()
         self.assertTrue(seen)
         self.assertIn("空白卡片", shown["items"])
@@ -192,7 +193,7 @@ class AddCardButtonTest(unittest.TestCase):
         got = []
         self.view.signal_add_from_template.connect(
             lambda lid, name: got.append((lid, name)))
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(list_column_mod, "_popup_menu",
                           lambda menu, pos: next(
                               a for a in menu.actions()
                               if "复盘" in a.text())):
@@ -203,7 +204,7 @@ class AddCardButtonTest(unittest.TestCase):
         templates_mod.save_template("复盘", Card(title="复盘"))
         got = []
         self.view.signal_card_add.connect(got.append)
-        with patch.object(board_view_mod, "_popup_menu",
+        with patch.object(list_column_mod, "_popup_menu",
                           lambda menu, pos: None):
             self.col._on_add_clicked()
         self.assertEqual(got, [])
