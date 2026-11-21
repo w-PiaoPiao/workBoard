@@ -2356,6 +2356,9 @@ class ListColumn(QFrame):
         # _drop_mids_widgets 记录快照对应的控件序列，refresh 后失效重建
         self._drop_mids: list[int] | None = None
         self._drop_mids_widgets: list | None = None
+        # 文件拖拽判定缓存（A-9）：(mime, paths|None)，dragEnter 填充、
+        # dragMove 复用，dragLeave/drop 清空
+        self._files_drag_cache: tuple | None = None
         # 落点指示线当前指向的插入位（overlay 不占布局，见 _update_drop_indicator_at）
         self._drop_indicator_index: int | None = None
         # 整列拖拽起点（列身空白处按下；None=未按下）
@@ -3118,7 +3121,7 @@ class ListColumn(QFrame):
     def dragEnterEvent(self, event) -> None:
         if self._is_card_drag(event):
             self._expand_for_drop()
-        if self._file_paths_from(event) is not None:
+        if self._file_paths_cached(event) is not None:
             # 外部文件：拖到列上 = 在该列建卡并把文件作为附件
             self._set_drop_highlight(True)
             event.acceptProposedAction()
@@ -3144,7 +3147,24 @@ class ListColumn(QFrame):
         mime = event.mimeData()
         if mime.hasFormat(MIME_CARD) or mime.hasFormat(MIME_CARDS):
             return True
-        return self._file_paths_from(event) is not None
+        return self._file_paths_cached(event) is not None
+
+    def _file_paths_cached(self, event) -> list | None:
+        """文件路径判定 + 同拖拽会话缓存（A-9）
+
+        dragMove 以 60-125Hz 触发，每次对每个 URL 做一遍 Path.is_file()
+        （syscall）：实测 3 URL 单次 ~0.013ms，60-125Hz 下每秒 0.8~1.7ms
+        纯重复 syscall（外接盘上按 10ms/次算就是每秒秒级冻结）。同一
+        拖拽会话的 QMimeData 对象不变，dragEnter 验证过的结果直接复用；
+        会话结束（dragLeave/drop）清缓存。
+        """
+        mime = event.mimeData()
+        cache = self._files_drag_cache
+        if cache is not None and cache[0] is mime:
+            return cache[1]
+        result = self._file_paths_from(event)
+        self._files_drag_cache = (mime, result)
+        return result
 
     def _expand_for_drop(self) -> None:
         """卡片/文件拖到折叠列上：先展开再落点
@@ -3171,7 +3191,7 @@ class ListColumn(QFrame):
         return files or None
 
     def dragMoveEvent(self, event) -> None:
-        if self._file_paths_from(event) is not None:
+        if self._file_paths_cached(event) is not None:
             event.acceptProposedAction()
             return
         if (event.mimeData().hasFormat(MIME_CARD)
@@ -3190,13 +3210,15 @@ class ListColumn(QFrame):
         self._drag_hovering = False
         self._auto_scroll_timer.stop()
         self._drop_mids = None   # 快照随拖拽结束作废（下次进入时重建）
+        self._files_drag_cache = None
         self._hide_drop_indicator()
         self._hide_list_drop_indicator()
         super().dragLeaveEvent(event)
 
     def dropEvent(self, event) -> None:
         mime = event.mimeData()
-        paths = self._file_paths_from(event)
+        paths = self._file_paths_cached(event)
+        self._files_drag_cache = None   # 会话终点：缓存作废
         if paths is not None:
             self._set_drop_highlight(False)
             self.signal_files_dropped.emit(self._lst.id, paths)
@@ -4214,8 +4236,11 @@ class BoardView(QWidget):
 
         # _lower_cache 只增不减（注释此前自称"随卡量有界"并不成立）：
         # 删除/撤销重建后 id 换代，死条目永驻。缓存膨胀到当前卡量的
-        # 2 倍以上时按现存卡集驱逐一次，常态下 O(1) 短路
-        if len(self._lower_cache) > 2 * sum(len(v or []) for v in visibles.values()):
+        # 2 倍以上时按现存卡集驱逐一次，常态下 O(1) 短路。
+        # 分母用**总卡数**（A-8）：原分母是可见卡数，无过滤时 visibles
+        # 全为 None → sum=0 → `len(cache) > 0` 恒真——用过一次搜索后
+        # 每轮 refresh 都白建一遍 O(全板) alive 集且永不自愈
+        if len(self._lower_cache) > 2 * sum(len(lst.cards) for lst in lists):
             alive = {c.id for lst in lists for c in lst.cards}
             for dead in self._lower_cache.keys() - alive:
                 del self._lower_cache[dead]
@@ -4224,11 +4249,16 @@ class BoardView(QWidget):
         prev_order = [col.list_id() for col in self._columns]
         ordered_cols: list[ListColumn] = []
         kept: set[str] = set()
-        collapsed_ids = AppConfig.get_collapsed_lists()   # 全列共享一次读取
+        collapsed_ids = None   # 惰性读取（A-7）：仅建新列时才查 QSettings
         targets = lists[:build_limit] if build_limit else lists
         for lst in targets:
             col = by_id.get(lst.id)
             if col is None:
+                if collapsed_ids is None:
+                    # 本机离屏实测单次 ~0.003ms（QSettings 有内存缓存），
+                    # 但 refresh 是全站最高频调用——复用列时白读一次纯属
+                    # 浪费，挪进 col is None 分支零成本省掉
+                    collapsed_ids = AppConfig.get_collapsed_lists()
                 col = self._make_column(lst, collapsed_ids)
                 # 无过滤时短路（构造已完成全量显示），有过滤则增量同步
                 col.set_visible_cards(visibles[lst.id])

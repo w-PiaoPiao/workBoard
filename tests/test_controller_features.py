@@ -897,6 +897,70 @@ class ControllerFeatureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 AppController._import_text(AppController, str(big))
 
+    def test_workspace_export_runs_in_pool_and_notifies(self):
+        """B-10：整仓 zip 打包走单线程池，收尾回主线程通知 + 光标恢复"""
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QFileDialog
+        self._reset()
+        target = Path(tempfile.mkdtemp()) / "ws.zip"
+        calls = []
+        with patch.object(QFileDialog, "getSaveFileName",
+                          return_value=(str(target), "ZIP (*.zip)")), \
+                patch.object(controller_mod, "create_workspace_backup",
+                             side_effect=lambda p: calls.append(p) or 3), \
+                patch.object(QDesktopServices, "openUrl"), \
+                patch.object(self.c, "_notify") as notify:
+            self.c._on_export_workspace()
+            self.assertTrue(self.c._save_pool.waitForDone(3000))
+            # 收尾经 run_on_main 信号 queued 回主线程：事件循环驱动
+            _qapp.processEvents()
+        self.assertEqual(calls, [target])   # 打包在 worker 里真实执行
+        notify.assert_called_once()
+
+    def test_workspace_export_failure_shows_error(self):
+        """B-10：打包失败（磁盘满/权限）收尾给错误框，不静默
+
+        直接驱动收尾分支（worker→信号桥的链路由上一用例覆盖）。
+        """
+        target = Path(tempfile.mkdtemp()) / "ws_fail.zip"
+        with patch.object(self.c, "_show_error") as err:
+            self.c._backup_done(target, None, OSError("磁盘满"))
+        err.assert_called_once()
+        self.assertIn("磁盘满", err.call_args[0][0])
+
+    def test_language_switch_does_not_dirty_store(self):
+        """B-9：语言切换只刷视图——store 不置脏、不排落盘
+
+        此前借道 _after_data_change：每次切语言多一轮全量落盘 + .prev
+        轮转。切语言是零数据变更的显示刷新，不该写盘。
+        """
+        self._reset()
+        self.c._on_card_add(self._list().id, "落盘卡")
+        self.c._store.flush_async(self.c._save_pool)
+        self.assertTrue(self.c._save_pool.waitForDone(3000))
+        self.assertFalse(self.c._store._dirty)   # 落盘后干净基线
+        try:
+            self.c._on_language_changed("en")
+            self.c._on_language_changed("zh")
+        finally:
+            AppConfig.settings().remove(AppConfig.KEY_LANGUAGE)
+        self.assertFalse(self.c._store._dirty,
+                         "切语言不得置脏（否则防抖到点白写一轮）")
+
+    def test_remove_cards_batch_semantics(self):
+        """E-17：remove_cards 批量删除——索引一次建用、重复 id 去重"""
+        from app.models.board import Board, BoardList
+        board = Board(lists=[BoardList(title="L0"), BoardList(title="L1")])
+        board.lists[0].cards = [Card(title=f"a{i}") for i in range(5)]
+        board.lists[1].cards = [Card(title=f"b{i}") for i in range(5)]
+        ids = [c.id for c in board.lists[0].cards]
+        n = board.remove_cards(ids + ids[:3])   # 重复 id 天然去重
+        self.assertEqual(n, 5)
+        self.assertEqual(len(board.lists[0].cards), 0)
+        self.assertEqual(len(board.lists[1].cards), 5)
+        self.assertIsNone(board._card_index)    # 索引已失效
+        self.assertEqual(board.remove_cards(["不存在"]), 0)   # 全缺席返回 0
+
     def test_import_backup_activate_failure_rolls_back_current(self):
         """B-3：备份导入激活失败时回滚 current_id（防索引与 store 脱钩）"""
         self._reset()

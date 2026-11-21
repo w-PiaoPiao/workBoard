@@ -87,6 +87,10 @@ class _FlushNotifier(QObject):
 
     save_failed = Signal(str)
     save_recovered = Signal()
+    # 通用回调桥（B-10）：worker 线程不能调 QTimer.singleShot（定时器
+    # 归 GUI 线程所有，跨线程调用静默无效），备份打包等后台任务的收尾
+    # 经这条信号回主线程。载荷 (callable, args_tuple) 由接收方调用
+    run_on_main = Signal(object, object)
 
 
 class AppController(QObject):
@@ -141,6 +145,8 @@ class AppController(QObject):
         self._save_pool.setMaxThreadCount(1)
         self._flush_notifier = _FlushNotifier()
         self._flush_notifier.save_failed.connect(self._on_save_failed)
+        self._flush_notifier.run_on_main.connect(
+            self._on_run_on_main)   # B-10：后台任务收尾桥
         self._flush_notifier.save_recovered.connect(self._on_save_recovered)
         self._last_save_error_notify: float | None = None   # 失败气泡去重
         self._save_fail_streak = 0   # 连续失败计数（重试指数退避）
@@ -552,6 +558,10 @@ class AppController(QObject):
         """退避到点：仅当仍是本轮失败（期间没有成功/新失败）才重试"""
         if seq == self._save_retry_seq:
             self._flush_store()
+
+    def _on_run_on_main(self, fn, args: tuple) -> None:
+        """后台任务收尾桥：在主线程调用 fn(*args)（B-10）"""
+        fn(*args)
 
     def _on_workspace_save_failed(self, err: Exception) -> None:
         """工作区索引落盘失败（E-02）：走同一用户可见通知，不重试
@@ -1345,6 +1355,11 @@ class AppController(QObject):
             card.roll_repeat()
         self._after_data_change(tr("已保存"))
 
+    # 附件入库的同步/异步分界（B-11）：实测本机 1MB copy2 ≈ 1ms（SSD 顺序
+    # 读最优情形），16MB ≈ 16ms 可接受；外接盘/网络盘按 10 倍慢算 16MB
+    # 就是秒级 UI 冻结——超阈值丢线程池后台复制，期间引用暂指原文件
+    ATTACH_ASYNC_THRESHOLD = 16 * 1024 * 1024
+
     def _materialize_attachments(self, card: Card, result: dict) -> None:
         """把对话框产生的附件变更落库
 
@@ -1352,6 +1367,8 @@ class AppController(QObject):
           <DATA_DIR>/attachments/<card_id>/，路径改写为库内路径
         - 被移除的旧附件只摘引用、不删文件：撤销（Ctrl+Z）要能恢复
           引用并重新打开文件，物理回收统一走退出时的附件 GC
+        - 大文件（>ATTACH_ASYNC_THRESHOLD）走线程池后台复制（B-11）：
+          期间引用暂指原文件（可正常打开），完成后回调改写路径再落盘
         """
         new_list = result.get("attachments")
         if new_list is None:
@@ -1366,20 +1383,88 @@ class AppController(QObject):
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 dest = dest_dir / (
                     f"{uuid.uuid4().hex[:8]}_{_safe_filename(att.get('name', ''))}")
-                shutil.copy2(src, dest)
-                att["path"] = str(dest)
-                att.pop("pending", None)
-                # 粘贴图片的源是临时 PNG：入库后清掉源文件（用户原文件不动）
-                if att.get("paste"):
-                    try:
-                        src.unlink()
-                    except OSError:
-                        pass
-                    att.pop("paste", None)
             except OSError as e:
-                # 复制失败：保留 pending 标记（不落库路径），提示但不中断
-                logger.warning("附件复制失败: %s -> %s (%s)", src, dest_dir, e)
+                logger.warning("附件目录创建失败: %s (%s)", dest_dir, e)
                 self._show_error(tr("附件复制失败：{err}").format(err=e))
+                continue
+            size = src.stat().st_size if src.exists() else 0
+            if size > self.ATTACH_ASYNC_THRESHOLD:
+                self._copy_attachment_async(card, att, src, dest)
+                continue
+            self._copy_attachment_now(card, att, src, dest)
+
+    def _copy_attachment_now(self, card: Card, att: dict,
+                             src: Path, dest: Path) -> None:
+        """小附件同步复制：立即改写引用（原失败收口语义不变）"""
+        try:
+            shutil.copy2(src, dest)
+        except OSError as e:
+            # 复制失败：保留 pending 标记（不落库路径），提示但不中断
+            logger.warning("附件复制失败: %s -> %s (%s)",
+                           src, dest.parent, e)
+            self._show_error(tr("附件复制失败：{err}").format(err=e))
+            return
+        att["path"] = str(dest)
+        att.pop("pending", None)
+        if att.get("paste"):
+            self._unlink_quiet(src)
+            att.pop("paste", None)
+
+    def _copy_attachment_async(self, card: Card, att: dict,
+                               src: Path, dest: Path) -> None:
+        """大附件后台复制（B-11）：完成回调按 card.id 重取后改写引用
+
+        期间 att 保持 pending、引用暂指原文件（打开附件不受影响）；
+        卡片在复制完成前被删/已切换时，成品文件交给退出 GC 回收。
+        """
+        card_id = card.id
+        paste = bool(att.get("paste"))
+        pool = self._save_pool
+
+        def _work() -> None:
+            try:
+                shutil.copy2(src, dest)
+            except OSError as e:
+                self._flush_notifier.run_on_main.emit(
+                    self._attachment_copied,
+                    (card_id, att, str(dest), src if paste else None, e))
+                return
+            self._flush_notifier.run_on_main.emit(
+                self._attachment_copied,
+                (card_id, att, str(dest), src if paste else None, None))
+
+        pool.start(_work)
+
+    def _attachment_copied(self, card_id: str, att: dict, dest: str,
+                           paste_src: Path | None,
+                           err: OSError | None) -> None:
+        """后台附件复制收尾（主线程）：改写引用 / 保留 pending 提示"""
+        if err is not None:
+            logger.warning("附件后台复制失败: %s (%s)", att.get("path"), err)
+            self._show_error(tr("附件复制失败：{err}").format(err=err))
+            return
+        _lst, card = self._store.load().find_card(card_id)
+        if card is None:
+            # 卡已删/已切换：成品文件无人引用，退出时按孤儿目录回收
+            return
+        att["path"] = dest
+        att.pop("pending", None)
+        if paste_src is not None:
+            self._unlink_quiet(paste_src)   # 粘贴临时 PNG：入库后清源
+            att.pop("paste", None)
+        self._store.mark_dirty()
+        self._schedule_save()
+        if self._board_ui_built:
+            self._board_view.refresh(self._store.load().lists)
+
+    @staticmethod
+    def _unlink_quiet(path: Path | None) -> None:
+        if path is None:
+            return
+        try:
+            path.unlink()
+        except OSError:
+            pass
 
     def _gc_orphan_attachments(self) -> None:
         """退出时回收孤儿附件目录
@@ -1727,13 +1812,10 @@ class AppController(QObject):
             tr("已为 {n} 张卡片添加标签").format(n=n))
 
     def _on_batch_delete(self, card_ids: list) -> None:
-        """批量删除：不打断流，撤销兜底"""
+        """批量删除：不打断流，撤销兜底（E-17：索引一次建用，O(n+K)）"""
         board = self._store.load()
         self._push_undo()
-        n = 0
-        for cid in card_ids:
-            if board.remove_card(cid) is not None:
-                n += 1
+        n = board.remove_cards(card_ids)
         if self._pomo_card_id in card_ids:
             self._pomo_stop()
         if n == 0:
@@ -2176,6 +2258,31 @@ class AppController(QObject):
         for card in cards:
             self._board_view.pin_card_visible(card.id)
 
+    def _refresh_views_only(self) -> dict:
+        """视图全量刷新，但不标脏、不排落盘（B-9）
+
+        语言切换这类"零数据变更、纯显示刷新"的调用方专用。此前借道
+        _after_data_change：切语言必然多一轮全量落盘 + .prev 轮转
+        （实测 300 卡板切语言 13.9ms 且 store 置脏），还是空操作 pop
+        误清重做栈的触发器残余面（B-2）。
+        """
+        board = self._store.load()
+        stats = board.today_stats(date.today())
+        if self._board_ui_built:
+            self._board_view.refresh(board.lists, stats=stats)
+        self._refresh_pet_state(stats)
+        self._refresh_archive()
+        if (self._today_popover is not None
+                and self._today_popover.isVisible()):
+            self._today_popover.set_items(
+                self._today_focus_items(stats["focus"]),
+                done_count=stats["done_today"])
+        if self._calendar_dialog is not None and self._calendar_dialog.isVisible():
+            self._refresh_calendar()
+        if self._stats_dialog is not None and self._stats_dialog.isVisible():
+            self._refresh_stats()
+        return stats
+
     def _after_data_change(self, notify: str | None) -> dict:
         """数据变更后的统一刷新；返回 today_stats() 结果供调用方复用"""
         if self._pending_undo_doc is not None:
@@ -2445,7 +2552,8 @@ class AppController(QObject):
         i18n.set_lang(lang)               # 已注册回调先跑（设置页自身）
         AppConfig.save_language(lang)
         self._board_view.reapply_texts()  # 静态文案 + 清卡片指纹
-        self._after_data_change(None)     # 全板 rebuild 徽章/tooltip + 浮窗
+        self._refresh_views_only()        # 全板 rebuild 徽章/tooltip + 浮窗
+                                          #（B-9：不再标脏落盘）
         self._pet_view.reapply_texts()
         self._tray.reapply_texts()
         if AppConfig.IS_MACOS:
@@ -3397,16 +3505,14 @@ class AppController(QObject):
                 title=card.title, hint=self._undo_hint()))
 
     def _on_archive_clear(self) -> None:
-        """清空归档：一次删除全部归档卡片（对话框侧已确认过一次）"""
+        """清空归档：一次删除全部归档卡片（对话框侧已确认过一次；
+        E-17 同款批量摘除）"""
         board = self._store.load()
         archived = [c.id for _lst, c in board.archived_cards()]
         if not archived:
             return
         self._push_undo()
-        n = 0
-        for cid in archived:
-            if board.remove_card(cid) is not None:
-                n += 1
+        n = board.remove_cards(archived)
         if self._pomo_card_id in archived:
             self._pomo_stop()
         if n == 0:
@@ -3472,6 +3578,9 @@ class AppController(QObject):
 
         不含自动备份族（.prev/.snap/.corrupt/.good）与运行态文件；
         恢复 = 解压覆盖数据目录（见 README），单看板走「从备份导入…」。
+        打包走单线程池（B-10）：本机离屏实测 20MB 附件 2ms（重复字节
+        压缩极快属最优情形），机械盘/真实二进制附件会到秒级——同步
+        打包会把 UI 线程冻住且无任何反馈。等待光标起步，完成通知。
         """
         default = Path(str(AppConfig.DATA_DIR)) / \
             f"桌宠看板全部数据备份_{date.today():%Y%m%d}.zip"
@@ -3479,13 +3588,32 @@ class AppController(QObject):
             self._window, tr("导出全部数据"), str(default), "ZIP (*.zip)")
         if not path:
             return
-        try:
-            count = create_workspace_backup(Path(path))
-        except (OSError, ValueError) as e:
-            self._show_error(tr("备份失败：{err}").format(err=e))
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        target = Path(path)
+        pool = self._save_pool   # 单线程池：与数据落盘串行，双写者互斥
+
+        def _work() -> None:
+            try:
+                count = create_workspace_backup(target)
+            except (OSError, ValueError) as e:
+                self._flush_notifier.run_on_main.emit(
+                    self._backup_done, (target, None, e))
+                return
+            self._flush_notifier.run_on_main.emit(
+                self._backup_done, (target, count, None))
+
+        pool.start(_work)
+
+    def _backup_done(self, path: Path, count: int | None,
+                     err: Exception | None) -> None:
+        """整仓备份收尾（worker 经 singleShot 回主线程）：恢复光标 + 反馈"""
+        QApplication.restoreOverrideCursor()
+        if err is not None:
+            self._show_error(tr("备份失败：{err}").format(err=err))
             return
-        self._notify(tr("已备份 {n} 个文件到 {path}").format(n=count, path=path))
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+        self._notify(tr("已备份 {n} 个文件到 {path}").format(
+            n=count, path=str(path)))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
     def _on_import_backup(self) -> None:
         """从备份导入：整体数据读入并生成为一块新看板（不影响现有看板）"""

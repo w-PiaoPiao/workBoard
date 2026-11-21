@@ -537,6 +537,7 @@ class CalendarDialog(QDialog):
         self._year = date.today().year
         self._month = date.today().month
         self._cells: list[_DayCell] = []
+        self._resize_throttle: QTimer | None = None   # D-11：resize 合帧
         # 拖拽悬停补位格 → 到点翻月（拖动中的手一直按着，翻月后新格子
         # 继续接收同一拖拽的 dragMove，落点自然接续）
         self._flip_offset = 0
@@ -738,7 +739,16 @@ class CalendarDialog(QDialog):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._fit_row_height()
+        # D-11 一帧节流：Windows 拖边框一次手势会派发成串 resize，逐帧
+        # _fit_row_height 在行高真跨过 avail//rows 粒度时触发 42 格
+        # set_cards 全量重建（几百卡时可见卡顿；同帧内合并、行高不变时
+        # set_row_height 自有 O(1) 短路——本机 30 卡实测短路态 ~0.03ms/tick）
+        if self._resize_throttle is None:
+            self._resize_throttle = QTimer(self)
+            self._resize_throttle.setSingleShot(True)
+            self._resize_throttle.setInterval(0)
+            self._resize_throttle.timeout.connect(self._fit_row_height)
+        self._resize_throttle.start()
 
     def _move_cell_focus(self, iso: str, key: int) -> None:
         """方向键在日期间移动焦点（7 列网格，roving focus）"""

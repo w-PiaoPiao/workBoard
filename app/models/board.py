@@ -702,6 +702,33 @@ class Board:
         self._card_index = None
         return card
 
+    def remove_cards(self, card_ids) -> int:
+        """批量移除并返回实际删除张数（E-17）
+
+        逐卡 remove_card 每张都失效→重建全板索引：实测 300 卡板删 30 张
+        0.38ms（O(K·n)），几百卡 + 批量入口会线性放大。这里索引只建/
+        用一次、逐列一次摘除，O(n + K)；重复 id 天然去重。
+        """
+        index = self._get_card_index()
+        victims: dict[int, tuple[BoardList, dict[int, Card]]] = {}
+        for cid in card_ids:
+            entry = index.get(cid)
+            if entry is None:
+                continue
+            lst, card = entry
+            bucket = victims.setdefault(id(lst), (lst, {}))
+            bucket[1][id(card)] = card   # 同一卡重复出现只计一次
+        if not victims:
+            return 0
+        n = 0
+        for lst, dead in victims.values():
+            dead_ids = {id(c) for c in dead.values()}
+            before = len(lst.cards)
+            lst.cards[:] = [c for c in lst.cards if id(c) not in dead_ids]
+            n += before - len(lst.cards)
+        self._card_index = None
+        return n
+
     def remove_list(self, list_id: str) -> BoardList | None:
         """按列表 id 移除并返回列表；未找到返回 None"""
         for i, lst in enumerate(self.lists):
