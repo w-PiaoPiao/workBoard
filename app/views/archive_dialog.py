@@ -376,11 +376,11 @@ class ArchiveDialog(QDialog):
             return
         c = AppTheme.colors()
         self._empty_label.setStyleSheet(
-            f"color: {c['text_disabled']};"
+            f"color: {c['text_muted']};"
             f" {tokens.font_css(12)}; {tokens.pad_all(24)};")
         if self._empty_hint is not None:
             self._empty_hint.setStyleSheet(
-                f"color: {c['text_disabled']}; {tokens.font_css(11)};"
+                f"color: {c['text_muted']}; {tokens.font_css(11)};"
                 " background: transparent;")
 
     def reapply_theme(self) -> None:

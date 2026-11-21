@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtGui import QDrag
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -2040,6 +2040,132 @@ class DoneColumnBatchArchiveTest(unittest.TestCase):
         self.view.signal_batch_archive_dialog.connect(got.append)
         self.view._columns[0]._header._act_batch_archive.trigger()
         self.assertEqual(got, [lists[0].id])
+
+
+class KeyboardNavigationGuardTest(unittest.TestCase):
+    """A-6：方向键导航三入口 + 分帧 refresh 不变量（高风险零护栏路径）"""
+
+    def setUp(self):
+        self.view = BoardView()
+        self.lists = make_lists([("待办", ["A", "B"]),
+                                 ("进行中", ["C"]),
+                                 ("已完成", ["D"])])
+        self.view.refresh(self.lists)
+        self.view.show()
+        self._settle(50)
+
+    def tearDown(self):
+        self.view.hide()
+        self.view.deleteLater()
+
+    def _settle(self, ms):
+        loop = QEventLoop()
+        QTimer.singleShot(ms, loop.quit)
+        loop.exec()
+
+    def _col(self, i):
+        return self.view._columns[i]
+
+    def test_move_card_focus_within_column_and_clamp(self):
+        """列内 ↑↓：移动到相邻卡；首/尾越界停住不绕回"""
+        col = self._col(0)
+        first, second = col._card_widgets[0], col._card_widgets[1]
+        first.setFocus()
+        col.move_card_focus(first, 1)
+        self.assertTrue(second.hasFocus())
+        second.setFocus()
+        col.move_card_focus(second, -1)
+        self.assertTrue(first.hasFocus())
+        first.setFocus()
+        col.move_card_focus(first, -1)   # 越界：原地停住
+        self.assertTrue(first.hasFocus())
+        second.setFocus()
+        col.move_card_focus(second, 1)   # 列尾越界：停住
+        self.assertTrue(second.hasFocus())
+
+    def _widget_titles(self, col):
+        return [cw.card().title for cw in col._card_widgets]
+
+    def test_horizontal_move_lands_on_same_row(self):
+        """左右方向键：跳到相邻列同位置（目标列短时夹到末张）"""
+        a, b = self._col(0), self._col(1)
+        # 源列行号 1 → 目标列只有 1 张：夹到 index 0
+        a._card_widgets[1].setFocus()
+        self.assertTrue(self.view.move_focus_horizontally(a,
+                        a._card_widgets[1], to_next=True))
+        self.assertTrue(b._card_widgets[0].hasFocus())
+        # 反向：从目标列行号 0 跳回源列行号 0
+        self.assertTrue(self.view.move_focus_horizontally(
+            b, b._card_widgets[0], to_next=False))
+        self.assertTrue(a._card_widgets[0].hasFocus())
+
+    def test_horizontal_move_skips_collapsed_and_empty(self):
+        """相邻列折叠/为空：跳过它找下一个可用列；全部不可用返回 False"""
+        self.lists[1].cards.clear()
+        self.view.refresh(self.lists)
+        a, c = self._col(0), self._col(2)
+        a._card_widgets[0].setFocus()
+        self.assertTrue(self.view.move_focus_horizontally(
+            a, a._card_widgets[0], to_next=True))
+        self.assertTrue(c._card_widgets[0].hasFocus())
+        # 目标侧全空：返回 False 且焦点不动
+        self.lists[2].cards.clear()
+        self.view.refresh(self.lists)
+        a._card_widgets[0].setFocus()
+        self.assertFalse(self.view.move_focus_horizontally(
+            a, a._card_widgets[0], to_next=True))
+        self.assertTrue(a._card_widgets[0].hasFocus())
+
+    def test_arrow_key_without_focus_lands_first_card(self):
+        """无焦点卡片时按方向键：聚焦首个可用列的第一张卡"""
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtCore import QEvent
+        ev = QKeyEvent(QEvent.KeyPress, Qt.Key_Right, Qt.NoModifier)
+        self.view.keyPressEvent(ev)
+        self.assertTrue(self._col(0)._card_widgets[0].hasFocus())
+
+    def test_partial_build_refresh_invariants(self):
+        """分帧 refresh(build_limit) 不变量：只建前 N 列、不回收、
+        不动布局顺序；随后全量 refresh 幂等收敛到一致"""
+        self.view.deleteLater()
+        self.view = BoardView()
+        self.view.show()
+        self.view.refresh(self.lists, build_limit=1)
+        self.assertEqual(len(self.view._columns), 1)
+        self.assertEqual(self._widget_titles(self.view._columns[0]),
+                         ["A", "B"])
+        in_layout = [self.view._lists_layout.itemAt(i).widget()
+                     for i in range(self.view._lists_layout.count())]
+        self.assertIn(self.view._columns[0], in_layout,
+                      "分帧路径新列必须已就地入布局（无 parent 永不显示）")
+        # 期间不存在被回收的列
+        self.assertEqual([c.list_id() for c in self.view._columns],
+                         [self.lists[0].id])
+        self.view.refresh(self.lists, build_limit=2)
+        self.assertEqual(len(self.view._columns), 2)
+        self.view.refresh(self.lists)   # 收口：全量建齐、顺序一致
+        self.assertEqual([c.list_id() for c in self.view._columns],
+                         [lst.id for lst in self.lists])
+        self.assertEqual(self._widget_titles(self.view._columns[2]), ["D"])
+        in_layout = [self.view._lists_layout.itemAt(i).widget()
+                     for i in range(self.view._lists_layout.count())]
+        for col in self.view._columns:
+            self.assertIn(col, in_layout)
+
+    def test_drop_indicator_geometry_at_gap_midpoint(self):
+        """插入指示线：摆放在目标列间隙的中点（不占布局、坐标正确）"""
+        col = self._col(1)
+        self.view.show_list_drop_indicator(col, insert_before=True)
+        ind = self.view._list_drop_indicator
+        try:
+            self.assertTrue(ind.isVisible())
+            self.assertEqual(ind.x(), col.x() - 6 - 1)   # 间隙中点 - 半宽
+            self.assertEqual(ind.y(), col.y())
+            self.assertEqual(ind.width(), 3)
+            self.view.hide_list_drop_indicator()
+            self.assertFalse(ind.isVisible())
+        finally:
+            ind.hide()
 
 
 if __name__ == "__main__":

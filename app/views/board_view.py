@@ -1160,6 +1160,10 @@ class CardWidget(QFrame):
                     # 自绘浮层上造成双重叠字；「点击固定」提示在浮层内呈现
                     self._notes_badge = badge
                     badge.setCursor(Qt.PointingHandCursor)
+                    # D-7 键盘路径：Tab 到徽章，Enter/Space 切换固定浮层
+                    #（同键再按收起，与鼠标点击同一闭环）；读屏名标明用途
+                    badge.setFocusPolicy(Qt.StrongFocus)
+                    badge.setAccessibleName(tr("查看备注"))
                     badge.installEventFilter(self)
                 elif kind == "workdir":
                     # 工作目录徽章：点击打开目录；完整路径走原生 tooltip
@@ -1383,6 +1387,11 @@ class CardWidget(QFrame):
                     and event.button() == Qt.LeftButton):
                 self._toggle_notes_pin()
                 return True   # 拦截冒泡，避免误开卡片编辑框
+            if (event.type() == QEvent.KeyPress
+                    and event.key() in (Qt.Key_Return, Qt.Key_Enter,
+                                        Qt.Key_Space)):
+                self._toggle_notes_pin()   # D-7：键盘与点击同一入口
+                return True
         return super().eventFilter(obj, event)
 
     def _toggle_notes_pin(self) -> None:

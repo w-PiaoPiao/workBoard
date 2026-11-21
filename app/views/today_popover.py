@@ -77,7 +77,7 @@ class _StarButton(QPushButton):
         if self._starred:
             color = c["accent"]
         else:
-            color = c["accent"] if self._hover else c["text_disabled"]
+            color = c["accent"] if self._hover else c["text_muted"]
         # 星形几何收在 icons 工厂里（与 board_view 的星标、工具栏图标同一套
         # 画法）；实心态用填充版，描边态用线框版
         icons.paint(painter, "star-filled" if self._starred else "star",
@@ -487,11 +487,11 @@ class TodayPopover(QWidget):
             return
         c = AppTheme.colors()
         self._empty_label.setStyleSheet(
-            f"color: {c['text_disabled']}; {tokens.font_css(12)};"
+            f"color: {c['text_muted']}; {tokens.font_css(12)};"
             f" {tokens.pad_all(18)};")
         if self._empty_hint is not None:
             self._empty_hint.setStyleSheet(
-                f"color: {c['text_disabled']}; {tokens.font_css(11)};"
+                f"color: {c['text_muted']}; {tokens.font_css(11)};"
                 " background: transparent;")
 
     # ── 基础 UI ──────────────────────────────────────────

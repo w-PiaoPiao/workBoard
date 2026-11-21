@@ -392,7 +392,7 @@ class CardDialog(QDialog):
         self._due_none_label = QLabel(tr("未设置"))
         self._due_none_label.setStyleSheet(f"""
             QLabel {{
-                color: {c['text_disabled']};
+                color: {c['text_muted']};
                 {tokens.font_css(13)};
                 font-style: italic;
                 background: transparent;
@@ -614,7 +614,7 @@ class CardDialog(QDialog):
                 entry["clear"].setStyleSheet(_remove_button_style(c))
         self._due_none_label.setStyleSheet(f"""
             QLabel {{
-                color: {c['text_disabled']};
+                color: {c['text_muted']};
                 {tokens.font_css(13)};
                 font-style: italic;
                 background: transparent;
@@ -1190,7 +1190,7 @@ class CardDialog(QDialog):
             self._workdir_label.setToolTip("")
             self._workdir_label.setStyleSheet(f"""
                 QLabel {{
-                    color: {c['text_disabled']};
+                    color: {c['text_muted']};
                     {tokens.font_css(13)};
                     font-style: italic;
                     background: transparent;

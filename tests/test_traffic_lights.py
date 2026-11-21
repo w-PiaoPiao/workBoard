@@ -84,5 +84,54 @@ class TrafficLightsPaintTest(unittest.TestCase):
         self.assertTrue(self.tl.accessibleName())
 
 
+class TrafficLightsSignalTest(unittest.TestCase):
+    """C-10：三键信号、按住拖出反悔、命中区重叠按圆心归属（镜像
+    test_window_controls 范式——此前三键的信号路径零护栏）"""
+
+    def setUp(self):
+        self.tl = TrafficLights()
+
+    def tearDown(self):
+        self.tl.deleteLater()
+
+    def _press_release(self, press_pos, release_pos):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QMouseEvent
+        ev = QMouseEvent(QEvent.Type.MouseButtonPress, press_pos,
+                         Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        self.tl.mousePressEvent(ev)
+        rel = QMouseEvent(QEvent.Type.MouseButtonRelease, release_pos,
+                          Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        self.tl.mouseReleaseEvent(rel)
+
+    def test_three_signals_emitted(self):
+        got = {"close": [], "min": [], "zoom": []}
+        self.tl.signal_close.connect(lambda: got["close"].append(1))
+        self.tl.signal_minimize.connect(lambda: got["min"].append(1))
+        self.tl.signal_zoom.connect(lambda: got["zoom"].append(1))
+        for i, key in enumerate(("close", "min", "zoom")):
+            c = self.tl._circle_rect(i).center()
+            self._press_release(c, c)
+            self.assertEqual(len(got[key]), 1, f"第 {i} 键未发信号")
+
+    def test_drag_out_releases_cancels(self):
+        """按住拖出圆外再松手：反悔，不发信号（对齐原生红绿灯）"""
+        got = []
+        self.tl.signal_close.connect(lambda: got.append(1))
+        c = self.tl._circle_rect(0).center()
+        outside = c + type(c)(self.tl.width(), 0)   # 拖到控件最右外
+        self._press_release(c, outside)
+        self.assertEqual(got, [], "拖出反悔仍触发了关闭")
+
+    def test_overlap_zone_belongs_to_nearest_circle(self):
+        """命中区重叠处（两圆间隙）：离哪个圆心近归哪个"""
+        from PySide6.QtCore import QPointF
+        gap_x = (self.tl._circle_rect(0).right()
+                 + self.tl._circle_rect(1).left()) / 2   # 间隙中点
+        # 中点向左偏 0.5px → 归左键；向右偏 0.5px → 归右键
+        self.assertEqual(self.tl._index_at(QPointF(gap_x - 0.5, 7)), 0)
+        self.assertEqual(self.tl._index_at(QPointF(gap_x + 0.5, 7)), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

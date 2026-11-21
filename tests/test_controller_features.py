@@ -1985,6 +1985,58 @@ class CardDialogRoundTripTest(unittest.TestCase):
         self.assertEqual(self.c._window.findChildren(CardDialog), [])
 
 
+class LazyBuildGuardTest(unittest.TestCase):
+    """B-12：折叠态启动不建看板控件——增删改/跨天/提醒不得触碰视图
+
+    独立控制器（不调 _ensure_board_ui）执行各数据变更入口，断言视图
+    未被构建；随后 _ensure_board_ui 一次建齐且与模型一致。懒加载守卫
+    (_board_ui_built) 若被误删，任何一处提前 refresh 都会在这里红。
+    """
+
+    def setUp(self):
+        # 每用例独立控制器（方法名字母序会让 ensure 先跑、污染共享标志）
+        self.c = AppController()   # 刻意不 _ensure_board_ui
+
+    def tearDown(self):
+        self.c._window.hide()
+        self.c._window.deleteLater()
+
+    def _assert_ui_untouched(self):
+        self.assertFalse(self.c._board_ui_built,
+                         "折叠态数据变更不得触发看板控件构建")
+        self.assertEqual(self.c._board_view._columns, [],
+                         "看板列控件在懒加载期必须为空")
+
+    def test_mutations_leave_view_untouched(self):
+        c = self.c
+        lst = c._store.load().lists[0]
+        c._on_card_add(lst.id, "懒加载卡")
+        card_id = c._store.load().lists[0].cards[0].id
+        c._on_card_done(lst.id, card_id, True)
+        c._on_card_move(card_id, c._store.load().lists[-1].id, 0)
+        c._on_card_star(card_id)
+        c._refresh_pet_state()
+        # 跨天刷新 + 截止提醒（同日早退/托盘通知路径，均不得碰视图）
+        c._on_date_check()
+        self._assert_ui_untouched()
+
+    def test_ensure_board_ui_builds_consistent(self):
+        """懒加载后首次展开：一次建齐，列/卡控件与模型一致"""
+        c = self.c
+        lst0 = c._store.load().lists[0]
+        c._on_card_add(lst0.id, "懒加载卡")
+        c._ensure_board_ui()
+        self.assertTrue(c._board_ui_built)
+        board = c._store.load()
+        self.assertEqual([col.list_id() for col in c._board_view._columns],
+                         [lst.id for lst in board.lists])
+        model_titles = [card.title for lst in board.lists
+                        for card in lst.cards if not card.archived]
+        ui_titles = [cw.card().title for col in c._board_view._columns
+                     for cw in col._card_widgets]
+        self.assertEqual(ui_titles, model_titles)
+
+
 class DataIntegrityRegressionTest(unittest.TestCase):
     """数据完整性回归：批量完成 × 重复卡 / 同位拖卡 / 番茄撤销 / 导出转义"""
 

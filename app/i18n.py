@@ -297,6 +297,7 @@ _zh_en: dict[str, str] = {
     "新建卡片": "New Card",
     "标题": "Title",
     "备注": "Notes",
+    "查看备注": "View notes",
     "插入当前时间": "Insert time",
     "在备注光标处插入当前时间（如 09-08 14:30）":
         "Insert the current time at the cursor (e.g. 09-08 14:30)",

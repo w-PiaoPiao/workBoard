@@ -156,7 +156,7 @@ class NotesPopover(QFrame):
                 background: transparent;
             }}
             QLabel#popHint {{
-                color: {c['text_disabled']};
+                color: {c['text_muted']};
                 {tokens.font_css(11)};
                 background: transparent;
             }}

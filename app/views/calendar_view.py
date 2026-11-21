@@ -116,7 +116,7 @@ class _Chip(QLabel):
     def _apply_style(self) -> None:
         c = AppTheme.colors()
         if self._done:
-            color, bg = c["text_disabled"], c["mask"]
+            color, bg = c["text_muted"], c["mask"]
         else:
             color, bg = c["text_primary"], c["bg_card"]
         self.setStyleSheet(f"""
@@ -241,7 +241,7 @@ class _DayCell(QFrame):
             bg = c["accent_soft"]   # 拖拽落点：整格点亮，与卡片插入线同一套语言
         num_color = (c["accent"] if self._is_today
                      else c["text_primary"] if self._in_month
-                     else c["text_disabled"])
+                     else c["text_muted"])
         self.setStyleSheet(f"""
             QFrame#dayCell {{
                 background: {bg};
