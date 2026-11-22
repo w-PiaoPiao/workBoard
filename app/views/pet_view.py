@@ -842,8 +842,11 @@ class PetView(QWidget):
             # 隐藏到托盘期间计数/倒计时可能已变（_layout_badge 对隐藏态
             # 短路跳过排版），重新显示后补一次。必须用闭包而非 bound
             # method 直接作 slot：PySide6 在 showEvent 派发中连接 bound
-            # method 会段错误（offscreen 平台稳定复现）
-            QTimer.singleShot(0, lambda: self._layout_badge())
+            # method 会段错误（offscreen 平台稳定复现）。
+            # self 作 context：对象销毁后挂着的 0ms 单发定时器不再触发
+            # （否则测试里泄漏窗口被延迟销毁时，闭包里的 self 已死，
+            # _layout_badge 会抛 RuntimeError）
+            QTimer.singleShot(0, self, lambda: self._layout_badge())
 
     def _layout_badge(self) -> None:
         """按当前计数/覆盖文本排版角标（尺寸未定时调用也安全）"""

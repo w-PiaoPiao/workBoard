@@ -1947,10 +1947,14 @@ class ToolbarFitTest(unittest.TestCase):
         self.assertTrue(self.view._today_btn.isHidden())
 
     def test_overflow_recovers_on_widening(self):
-        """变宽后必须恢复：收纳是双向的，不能收进去就出不来"""
+        """变宽后必须恢复：收纳是双向的，不能收进去就出不来
+
+        断言宽度 1600（BOARD_MAX_WIDTH 之内）给足余量：Windows 的 Segoe UI
+        字体度量比 offscreen 基线宽，1100 曾刚好放不下「统计」按钮而假红。
+        """
         self._layout_at(320)
         self.assertTrue(self.view._overflow_hidden)
-        self._layout_at(1100)
+        self._layout_at(1600)
         self.assertEqual(self.view._overflow_hidden, [])
         self.assertFalse(self.view._today_btn.isHidden())
 

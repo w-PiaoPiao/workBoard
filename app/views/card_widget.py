@@ -72,7 +72,6 @@ from app.views.notes_popover import (
     notes_pinned_for,
     notes_popover,
     notes_popover_anchored_to,
-    notes_popover_hovering,
 )
 
 
@@ -902,13 +901,17 @@ class CardWidget(QFrame):
     def hideEvent(self, event) -> None:
         """卡片隐藏时收起备注浮层并复位悬停态
 
-        悬停预览/本卡固定预览关闭，固定于其他卡的预览不受牵连。
-        隐藏路径（列折叠、收起为桌宠、隐藏到托盘、最小化）只派发 Hide、
-        不派发 Leave，不复位的话删除按钮会在重新展开时原样回来。
+        只有固定于本卡、或悬停浮层正锚定在本卡徽章上时才收起：浮层全局
+        只有一个，锚定关系就是精确归属——其他窗口/旧控件树里的卡片隐藏
+        （看板重建销毁等）不该误伤正被悬停的浮层（此前「任何卡隐藏就收」
+        在全量套件里被泄漏窗口销毁时的 hide 事件击穿过）。固定于其他卡的
+        预览不受牵连。隐藏路径（列折叠、收起为桌宠、隐藏到托盘、最小化）
+        只派发 Hide、不派发 Leave，不复位的话删除按钮会在重新展开时
+        原样回来。
         """
         if notes_pinned_for(self._card.id):
             notes_popover().hide_now()
-        elif notes_popover_hovering():
+        elif notes_popover_anchored_to(self._notes_badge):
             hide_notes_popover()
         self._clear_hover()
         super().hideEvent(event)

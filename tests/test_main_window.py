@@ -20,7 +20,7 @@ os.environ["PET_BOARD_DATA_DIR"] = tempfile.mkdtemp()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
@@ -488,6 +488,10 @@ class HomeGeoPersistenceTest(unittest.TestCase):
 
     def setUp(self):
         motion.set_enabled(False)   # 展开/折叠瞬时落位，状态断言可靠
+        # 窗口位置存档是进程内共享的 QSettings（PET_BOARD_DATA_DIR 下同一
+        # settings.ini），前序测试/泄漏窗口 hide 时写下的位置会污染本类
+        # "saved == 桌宠原位"的断言——每个用例先清，断言只认本用例的写入
+        AppConfig.settings().remove(AppConfig.KEY_WINDOW_POS)
         self.w = MainWindow()
         self.w.set_views(PetView(), QWidget())
         self.w.show()
@@ -497,6 +501,10 @@ class HomeGeoPersistenceTest(unittest.TestCase):
         self.w.hide()
         self.w.deleteLater()
         motion.set_enabled(True)
+        # 立即消化延迟销毁：deleteLater 若滞留到后续用例的 qWait 里再执行，
+        # 窗口连同整棵控件树销毁时的 hide 事件会在别人的事件循环里发车
+        # （泄漏窗口的 hideEvent 曾一路打到 test_notes_popover 的悬停浮层）
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     def test_hide_from_expanded_after_drag_returns_to_home(self):
         """展开→拖动→隐藏→重显：桌宠回到原位而非看板左上角"""
@@ -521,9 +529,11 @@ class HomeGeoPersistenceTest(unittest.TestCase):
 
     def test_drag_when_expanded_does_not_save_board_pos(self):
         """展开态拖动释放不持久化窗口位置（防止看板坐标污染桌宠存档）"""
-        home_pos = self.w.pos()
+        # 预置哨兵再断言其存活：存档是进程内共享 QSettings，前序测试/
+        # 泄漏窗口写进来的位置不参与断言，只有"本用例把它改掉"才算失败
+        AppConfig.save_window_pos(QPoint(4242, 4242))
         self.w.expand()
-        self.w.move(home_pos + QPoint(120, 80))
+        self.w.move(self.w.pos() + QPoint(120, 80))
         from PySide6.QtGui import QMouseEvent
         from PySide6.QtCore import QPointF, QEvent
         release = QMouseEvent(QEvent.MouseButtonRelease,
@@ -532,7 +542,7 @@ class HomeGeoPersistenceTest(unittest.TestCase):
         self.w.mouseReleaseEvent(release)
         saved = AppConfig.get_window_pos()
         self.assertIsNotNone(saved)
-        self.assertEqual(QPoint(saved.x(), saved.y()), home_pos)
+        self.assertEqual(QPoint(saved.x(), saved.y()), QPoint(4242, 4242))
 
 
 class PetNudgeCelebrationTest(unittest.TestCase):
@@ -604,6 +614,10 @@ class PetEnabledStateTest(unittest.TestCase):
         self.w.hide()
         self.w.deleteLater()
         motion.set_enabled(True)
+        # 立即消化延迟销毁：deleteLater 若滞留到后续用例的 qWait 里再执行，
+        # 窗口连同整棵控件树销毁时的 hide 事件会在别人的事件循环里发车
+        # （泄漏窗口的 hideEvent 曾一路打到 test_notes_popover 的悬停浮层）
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     def test_disabled_from_collapsed_expands_in_place(self):
         """桌宠态拨开关：就地展开为看板（设置对话框是主窗口模态子窗，
