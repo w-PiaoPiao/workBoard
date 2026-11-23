@@ -7,7 +7,7 @@ _TileLabel（双击改名入口）/ ListHeader（列名、计数徽章、批量�
 """
 
 import shiboken6
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QMouseEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,

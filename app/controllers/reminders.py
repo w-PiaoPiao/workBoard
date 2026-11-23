@@ -15,6 +15,7 @@ from PySide6.QtCore import QTimer
 
 from app.config import AppConfig
 from app.models import json_io
+from app.models.board import Card
 from app.i18n import tr
 
 

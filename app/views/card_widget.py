@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 import shiboken6
 from PySide6.QtCore import (
@@ -87,6 +88,10 @@ _PRIORITY_TONES = {1: "danger", 2: "warning", 3: "text_secondary"}
 # 显示文本经 tr()——识别与显示解耦后英文界面不再显示中文徽章
 
 
+
+
+if TYPE_CHECKING:   # 仅类型检查：运行时父链 isinstance 用函数内延迟导入防成环
+    from app.views.list_column import ListColumn
 
 
 def _fmt_due(due: str) -> tuple[str, bool]:

@@ -14,6 +14,7 @@ from __future__ import annotations
 import bisect
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     Property,
@@ -56,6 +57,10 @@ from app.views.board_common import (
 from app.views.card_widget import CardWidget, _is_done_list
 from app.views import list_header as _list_header_mod
 from app.views.list_header import ListHeader
+
+if TYPE_CHECKING:   # 仅类型检查：运行时父链向上找看板壳，函数内延迟导入防成环
+    from app.views.board_view import BoardView
+
 
 logger = logging.getLogger(__name__)
 

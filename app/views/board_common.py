@@ -5,7 +5,7 @@ CardWidget / ListColumn / BoardView / CalendarDialog 四方共用的工具；
 独立模块避免卡片与列互相 import 成环。
 """
 
-from PySide6.QtCore import QMimeData, QPoint, Qt
+from PySide6.QtCore import QMimeData, QPoint, QRect, Qt
 from PySide6.QtGui import QDrag, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QWidget
 
@@ -107,6 +107,9 @@ def _begin_list_drag(source: QWidget, board_list: BoardList) -> None:
         if header_h > 0:
             painter.drawPixmap(0, 0,
                                pixmap.copy(0, 0, pixmap.width(), header_h))
+        # 主题色自绘按需导入：本模块只在这一处用主题色，延迟导入避免
+        # board_common 与 theme/tokens 之间形成模块级依赖
+        from app.views.theme import AppTheme, to_qcolor
         body = QRect(0, header_h, pixmap.width(), max_h - header_h)
         painter.setPen(Qt.NoPen)
         painter.setBrush(to_qcolor(AppTheme.colors()["mask_hover"]))

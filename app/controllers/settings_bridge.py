@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
 import app.i18n as i18n
@@ -18,6 +18,7 @@ from app.config import AppConfig
 from app.services import autostart
 from app.i18n import set_lang
 from app.i18n import tr
+from app.views import motion
 from app.views.theme import AppTheme
 
 

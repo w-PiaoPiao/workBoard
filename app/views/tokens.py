@@ -172,8 +172,8 @@ def _current_skin() -> str:
         from app.views.theme import AppTheme
         return AppTheme.skin()
     except Exception:   # noqa: BLE001 — 主题模块未就绪（早期导入/测试）
-        value = AppConfig.get_ui_skin()
-        return getter() if callable(getter) else AppConfig.UI_SKIN_DEFAULT
+        # 主题未就绪（早期导入/测试）时退回落盘偏好；get_ui_skin 自带白名单
+        return AppConfig.get_ui_skin()
 
 
 def shape(skin: str | None = None) -> dict:

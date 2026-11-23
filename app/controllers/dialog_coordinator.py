@@ -11,7 +11,8 @@ from __future__ import annotations
 import logging
 from datetime import date
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QDialog
 
 import app.i18n as i18n
 from app.config import AppConfig
@@ -19,6 +20,7 @@ from app.models.stats import compute_stats
 from app.views.theme import AppTheme
 from app.i18n import tr
 from app.models import json_io
+from app.models.board import Card
 
 
 logger = logging.getLogger(__name__)
