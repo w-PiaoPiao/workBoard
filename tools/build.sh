@@ -67,8 +67,12 @@ fi
 # ── 打包后清理：删除未使用的 Qt 组件 ──────────────────────
 # --exclude-module 只挡 Python 绑定（*.abi3.so），PyInstaller 的
 # PySide6 hook 仍会把对应 Qt C++ framework 二进制全量收集进来。
-# 应用只用 QtCore/QtGui/QtWidgets（已 grep 证实无 Network/Pdf/
-# Quick/Qml/Svg/DBus/OpenGL 引用），删掉死重可减 ~24MB。
+# 应用只用 QtCore/QtGui/QtWidgets，外加打印功能的 QtPrintSupport
+#（仅 v1.0.10 起：列表「⋯ → 打印…」）；已 grep 证实无 Network/Pdf/
+# Quick/Qml/Svg/DBus/OpenGL 引用，删掉死重可减 ~24MB。
+# **QtPrintSupport 与其 printsupport 平台插件不能删**：打印设置是
+# 应用内自绘的，但真正的出纸/写 PDF 走 QPrinter（QtPrintSupport）→ CUPS，
+# 靠它而不是 QtPdf——删 QtPdf 不影响打印。
 # 若清理后启动异常，把对应项从下面列表移除即可。
 app_contents="$app_path/Contents"
 qt_lib="$app_contents/Frameworks/PySide6/Qt/lib"

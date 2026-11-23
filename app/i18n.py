@@ -446,6 +446,37 @@ _zh_en: dict[str, str] = {
         "No completed cards to archive in this list",
     "已归档 {n} 张已完成卡片": "{n} completed cards archived",
     "已自动归档 {n} 张已完成卡片": "{n} completed cards auto-archived",
+    # ── 泳道打印（⋯ → 打印…：标题 / 截止时间 / 备注三列表格）──
+    "打印…": "Print…",
+    "打印": "Print",
+    "打印「{title}」": "Print “{title}”",
+    "打印 {title}": "Print {title}",
+    "勾选要打印的卡片，打印内容含标题 / 截止时间 / 备注":
+        "Select the cards to print — each row has title, due date and notes",
+    "{title}\n截止日期 {date}": "{title}\nDue {date}",
+    "截止时间": "Due date",
+    "共 {n} 张 · 打印于 {date}": "{n} cards · printed {date}",
+    "这列没有可打印的卡片": "No cards to print in this list",
+    "打印失败：{err}": "Printing failed: {err}",
+    # 打印设置对话框（应用内自绘，替代系统打印面板）
+    "打印设置": "Print settings",
+    "输出方式": "Output",
+    "打印机": "Printer",
+    "PDF 文件": "PDF file",
+    "PDF 保存位置": "PDF location",
+    "纸张": "Paper size",
+    "方向": "Orientation",
+    "纵向": "Portrait",
+    "横向": "Landscape",
+    "份数": "Copies",
+    "未找到可用打印机，将以 PDF 文件输出":
+        "No printer found — will export as PDF",
+    "请先选择 PDF 保存位置": "Choose where to save the PDF first",
+    "没有可用的打印机": "No printer available",
+    "共 {n} 张卡片": "{n} cards",
+    "选择 PDF 保存位置": "Save PDF as",
+    "PDF 文件 (*.pdf)": "PDF file (*.pdf)",
+    "PDF 已导出：{path}": "PDF saved: {path}",
     "换个关键词，或清空搜索框":
         "Try another keyword, or clear the search box",
     # ── 今日浮窗 ──

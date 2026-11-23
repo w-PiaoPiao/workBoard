@@ -888,6 +888,8 @@ class AppController(DialogCoordinatorMixin, SettingsBridgeMixin, RemindersMixin,
             self._on_list_fund_watch)
         self._board_view.signal_list_fund_export.connect(
             self._on_list_fund_export)
+        self._board_view.signal_list_print_cards.connect(
+            self._on_list_print_cards)
         self._board_view.signal_today_toggled.connect(
             self._on_today_mode_changed)
         self._pet_view.signal_today_list_clicked.connect(
@@ -2015,6 +2017,46 @@ class AppController(DialogCoordinatorMixin, SettingsBridgeMixin, RemindersMixin,
             return
         self._notify(tr("已导出 {n} 张卡片").format(n=n))
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+
+    def _on_list_print_cards(self, list_id: str) -> None:
+        """列表「⋯ → 打印…」：勾选卡片后按「标题 / 截止时间 / 备注」三列打印
+
+        纯只读操作：不写盘、不进撤销栈、不触发 _after_data_change——打印
+        一份纸面清单不该在数据侧留下任何痕迹（连 .prev 轮转都不该发生）。
+        """
+        from app.services.print_service import build_print_html, print_html
+        from app.views.print_dialog import PrintCardsDialog
+
+        lst = self._store.load().find_list(list_id)
+        if lst is None:
+            return
+        # 与列内可见内容同口径：归档卡不在列里，也就不进打印清单
+        cards = [c for c in lst.cards if not c.archived]
+        if not cards:
+            self._notify(tr("这列没有可打印的卡片"))
+            return
+        dlg = PrintCardsDialog(cards, lst.title, parent=self._window)
+        accepted = dlg.exec() == QDialog.Accepted
+        chosen = dlg.selected_ids()
+        dlg.deleteLater()
+        if not accepted or not chosen:
+            return
+        by_id = {c.id: c for c in cards}
+        picked = [by_id[cid] for cid in chosen if cid in by_id]
+        if not picked:
+            return
+        try:
+            # 在打印设置里取消 = 用户不打了，不是失败，无需提示
+            outcome = print_html(
+                build_print_html(lst.title, picked),
+                parent=self._window, doc_name=lst.title,
+                card_count=len(picked))
+            if outcome is not None and outcome.target == "pdf":
+                self._notify(tr("PDF 已导出：{path}").format(
+                    path=outcome.path))
+        except Exception as e:   # noqa: BLE001 — 打印栈/驱动异常不得拖垮主循环
+            logger.warning("打印泳道失败: %s", e)
+            self._show_error(tr("打印失败：{err}").format(err=e))
 
     # ── 数据变更后的统一刷新 ──────────────────────────────
 

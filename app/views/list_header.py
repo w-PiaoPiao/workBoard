@@ -59,6 +59,7 @@ class ListHeader(QWidget):
     signal_fund_export = Signal(str)          # list_id 导出资金记录 Excel
     signal_duplicate_requested = Signal(str)  # list_id（复制列表含卡片）
     signal_batch_archive = Signal(str)        # list_id（已完成列：批量归档）
+    signal_print_cards = Signal(str)          # list_id（勾选卡片后打印）
 
     def __init__(self, board_list: BoardList, parent=None):
         super().__init__(parent)
@@ -118,9 +119,14 @@ class ListHeader(QWidget):
         # 列名判定与卡片徽标同口径（见 is_done_list_title），列改名后自动跟随。
         self._act_batch_archive = QAction(tr("批量归档…"), self._menu)
         self._act_batch_archive.setVisible(_is_done_list(board_list.title))
+        # 打印：勾选列内卡片后按「标题 / 截止时间 / 备注」三列出一份纸面清单。
+        # 与列内容有关、不改数据，所以紧挨着批量归档放在前半段（后半段是
+        # 资金类能力与删除）
+        self._act_print = QAction(tr("打印…"), self._menu)
         self._menu.addAction(self._act_rename)
         self._menu.addAction(self._act_duplicate)
         self._menu.addAction(self._act_batch_archive)
+        self._menu.addAction(self._act_print)
         self._menu.addSeparator()
         self._menu.addAction(self._act_fund_watch)
         self._menu.addAction(self._act_fund_export)
@@ -130,6 +136,8 @@ class ListHeader(QWidget):
             lambda: self.signal_duplicate_requested.emit(self._lst.id))
         self._act_batch_archive.triggered.connect(
             lambda: self.signal_batch_archive.emit(self._lst.id))
+        self._act_print.triggered.connect(
+            lambda: self.signal_print_cards.emit(self._lst.id))
         self._act_delete.triggered.connect(
             lambda: self.signal_delete_requested.emit(self._lst.id))
         self._act_fund_watch.toggled.connect(self._on_fund_watch_toggled)
@@ -213,6 +221,7 @@ class ListHeader(QWidget):
         self._act_delete.setText(tr("删除列表"))
         self._act_duplicate.setText(tr("复制列表（含卡片）"))
         self._act_batch_archive.setText(tr("批量归档…"))
+        self._act_print.setText(tr("打印…"))
         self._act_fund_watch.setText(tr("资金分配监视"))
         self._act_fund_export.setText(tr("导出 Excel…"))
         self._fund_mark.setToolTip(tr("资金分配监视泳道"))

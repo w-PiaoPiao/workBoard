@@ -81,6 +81,7 @@ class ListColumn(QFrame):
     signal_fund_export = Signal(str)           # list_id 导出资金记录 Excel
     signal_duplicate_requested = Signal(str)   # list_id（复制列表含卡片）
     signal_batch_archive = Signal(str)         # list_id（已完成列：批量归档）
+    signal_print_cards = Signal(str)           # list_id（勾选卡片后打印）
     signal_files_dropped = Signal(str, list)   # list_id, [本地文件路径]（拖文件建卡）
 
     COLLAPSED_HEIGHT = 52        # 折叠态高度（仅剩标题栏）
@@ -135,6 +136,7 @@ class ListColumn(QFrame):
         self._header.signal_duplicate_requested.connect(
             self.signal_duplicate_requested)
         self._header.signal_batch_archive.connect(self.signal_batch_archive)
+        self._header.signal_print_cards.connect(self.signal_print_cards)
         root.addWidget(self._header)
 
         # 卡片滚动区

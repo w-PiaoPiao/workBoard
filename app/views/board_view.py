@@ -163,6 +163,7 @@ class BoardView(QWidget):
     signal_list_collapsed = Signal(str, bool)   # list_id, collapsed
     signal_list_fund_watch = Signal(str, bool)  # list_id, enabled 资金分配监视
     signal_list_fund_export = Signal(str)       # list_id 导出资金记录 Excel
+    signal_list_print_cards = Signal(str)       # list_id 打印勾选的卡片
     signal_list_duplicate = Signal(str)         # list_id（复制列表含卡片）
     signal_close_requested = Signal()           # 窗口 ✕：最小化到托盘（不退出）
     signal_zoom_requested = Signal()
@@ -1547,6 +1548,7 @@ class BoardView(QWidget):
         col.signal_fund_export.connect(self.signal_list_fund_export)
         col.signal_duplicate_requested.connect(self.signal_list_duplicate)
         col.signal_batch_archive.connect(self.signal_batch_archive_dialog)
+        col.signal_print_cards.connect(self.signal_list_print_cards)
         self._columns.append(col)
         # 恢复上次折叠状态（save=False 不触发持久化回调；建列时不播动画）
         if collapsed_ids is None:

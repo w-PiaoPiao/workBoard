@@ -190,7 +190,7 @@ class AppConfig(SkinsMixin):
 
     # 应用信息
     APP_NAME = _APP_NAME
-    APP_VERSION = "1.0.7"
+    APP_VERSION = "1.0.10"
     APP_ORG = "Personal"
 
     @classmethod
