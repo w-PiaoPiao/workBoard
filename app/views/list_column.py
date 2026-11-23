@@ -480,7 +480,7 @@ class ListColumn(QFrame):
 
         不能直接用 layout().sizeHint()：它以 QScrollArea 的 minimumSizeHint
         (88px) 为地板，对"卡片区实际只需 42px"的短列会多算出一大截空白。
-        故按各部件显式求和，卡片区取 _cards_host 的自然高度；实测把列压到
+        故按各部件显式求和，卡片区取 _cards_natural_height()；实测把列压到
         该高度后 scroll 仍能正常渲染（88 只是软下限，布局可下压）。
 
         边框必须计入：QSS 的 1px 边框占掉上下各 1px，不算进来则"恰好装下
@@ -495,9 +495,42 @@ class ListColumn(QFrame):
         return (self.frameWidth() * 2
                 + m.top() + m.bottom()
                 + self._header.sizeHint().height()
-                + self._cards_host.sizeHint().height()
+                + self._cards_natural_height()
                 + self._add_btn.sizeHint().height()
                 + lay.spacing() * 2)
+
+    def _cards_natural_height(self) -> int:
+        """卡片区在"最窄可用宽度"下的自然高度
+
+        `_cards_host.sizeHint()` 不可直接信：卡片宿主走 heightForWidth
+        （长标题要按列宽换行），sizeHint 是按某个旧宽度缓存下来的值，
+        列宽/滚动条一变就偏小——实测 7 张两行卡 sizeHint 报 404、按实际
+        列宽换行需要 449。列高按偏小值算就会停在半截，明明板底还有空间
+        却冒出列内滚动条（用户截图即此形态）。故按列内最窄宽度取
+        heightForWidth，与 sizeHint 取大者。
+
+        宽度取"纵向滚动条也占位"的宽度（scroll 宽再减去滚动条宽）：
+        QScrollArea 判断要不要出滚动条时，用**当前视口宽**（出滚动条时
+        更窄）算出的换行高度——按无滚动条的宽算会得到偏矮的高度，于是
+        「算出装得下→隐藏滚动条→卡片变宽变矮」与「出现滚动条→卡片变窄
+        变高」两个状态互相卡死（实测卡在滚动条态、range 15px 永不消失）。
+        垫掉滚动条宽后列高比实际需要高约 10px，但两态都装得下，不再震荡。
+        """
+        host = self._cards_host
+        if host is None:
+            return 0
+        height = host.sizeHint().height()
+        usable = host.width()
+        if self._scroll is not None:
+            usable = self._scroll.width()
+            bar = self._scroll.verticalScrollBar()
+            if bar is not None:
+                usable -= bar.sizeHint().width()
+        if usable > 0:
+            wrapped = host.heightForWidth(usable)
+            if wrapped > height:
+                height = wrapped
+        return height
 
     def _expanded_target_height(self) -> int:
         """展开态目标高度 = min(内容自然高度, 列表区可用高度)"""
@@ -505,7 +538,7 @@ class ListColumn(QFrame):
                    min(self._expanded_height(), self._content_height()))
 
     def _expanded_height(self) -> int:
-        """展开态可用上限：列表区可视高度（折叠动画的展开终点也用它）"""
+        """展开态可用高度：列表区可视高度（折叠动画的展开终点也用它）"""
         host = self.parentWidget()
         lay = host.layout() if host is not None else None
         if host is None or lay is None:
@@ -515,25 +548,33 @@ class ListColumn(QFrame):
                    host.height() - m.top() - m.bottom())
 
     def _sync_height_to_content(self) -> None:
-        """把列高同步到内容应有的高度（卡内容变化后补救）
+        """把列高同步到内容应有的高度（卡内容变化/列宽变化后补救）
 
-        Qt 在 sizeHint 变小时不会主动重排父布局中的本列项：实测内容已降到
-        209 而父布局项几何仍停在 233，列尾卡片被下方「+ 添加卡片」压住并冒
-        出纵向滚动条，且给本列 updateGeometry / 父布局 invalidate / activate
-        / 重投 LayoutRequest 都无效——只有下一次结构性变化（加入新卡）才连带
-        修正。resize() 是实测最小可靠原语，本列无 resizeEvent 副作用。
+        Qt 在 sizeHint 变化时不会主动重排父布局中的本列项：实测内容已降
+        到 209 而父布局项几何仍停在 233，列尾卡片被下方「+ 添加卡片」压住
+        并冒出纵向滚动条，且给本列 updateGeometry / 父布局 invalidate /
+        activate / 重投 LayoutRequest 都无效——只有下一次结构性变化（加入
+        新卡）才连带修正。resize() 是实测最小可靠原语，本列无 resizeEvent
+        副作用。
 
-        目标值取 _expanded_target_height()：与布局对长列的钳制一致（实测长列
-        两者同为 558），故长列不会反复触发；折叠态/过渡动画中由各自的状态机
-        接管高度，不在此干预。
+        目标值取 _expanded_target_height() = min(内容高度, 可用高度)。
+        落定后纵向滚动条的有无会改变卡片可视宽、进而改变换行后的内容
+        高度，故最多迭代 3 轮至高度稳定：否则"内容其实装得下、却因为
+        算在偏小值上而卡着滚动条"的状态无法自愈（v1.0.7 回归点）。
+        折叠态/过渡动画中由各自的状态机接管高度，不在此干预。
         """
         if self._collapsed or self._collapse_anim is not None:
             return
         if not self.isVisible():
             return
-        target = self._expanded_target_height()
-        if self.height() != target:
+        for _ in range(3):
+            target = self._expanded_target_height()
+            if self.height() == target:
+                return
             self.resize(self.width(), target)
+            lay = self.layout()
+            if lay is not None:
+                lay.activate()   # 高度落定后让滚动区/卡片换行立刻重算
 
     def _sync_height_deferred(self) -> None:
         """延后一拍再同步列高
@@ -640,6 +681,17 @@ class ListColumn(QFrame):
         if self._collapse_anim is not None:
             self._stop_collapse_anim(finalize=True)
         super().hideEvent(event)
+
+    def resizeEvent(self, event) -> None:
+        """列宽变化（界面密度档位切换）后重算列高
+
+        列宽变了卡片就要重新换行，内容自然高度随之变化；Qt 不会因本列
+        sizeHint 变化而主动重排，需延后一拍按新内容同步高度。只认宽度
+        变化，避免高度同步（resize）自身触发无谓重算。
+        """
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._sync_height_deferred()
 
     # ── 悬停态清扫（列级兜底）─────────────────────────────
 

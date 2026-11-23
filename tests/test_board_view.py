@@ -1288,6 +1288,78 @@ class BoardViewRefreshTest(unittest.TestCase):
                          "列尾内容被裁，冒出纵向滚动条")
         self.view.hide()
 
+    # ── 有空间就不该滚动（v1.0.7 回归点） ──────────────────
+
+    def _long_title_list(self):
+        """7 张两行长标题卡（与用户截图同形）：换行高度不能被低估"""
+        lst = BoardList(title="进行中")
+        lst.cards = [
+            Card(title="疾控信息中心近几年纳入事业收入支出的金额",
+                 priority=1, due_date="2026-11-24"),
+            Card(title="2026年专项转移支付资金未及时下达情况表",
+                 priority=1, due_date="2026-11-25"),
+            Card(title="省级第三批资金分配", priority=1),
+            Card(title="疾控、信息中心自有资金纳入预算管理来函"),
+            Card(title="追加成财社发2026 139号新冠"),
+            Card(title="收年末归垫初稿", priority=1, due_date="2026-11-27"),
+            Card(title="未归垫经费统计表"),
+        ]
+        return lst
+
+    def test_no_scrollbar_when_board_has_spare_height(self):
+        """板底还有富余高度时不得出现列内滚动条
+
+        回归（用户截图）：7 张两行卡的内容高度曾按旧列宽下的
+        `_cards_host.sizeHint()` 估算（实测报 404，按实际列宽换行需要
+        449），列高因此停在半截 → 列内冒出滚动条、板底却还剩一大片
+        空间。修法：按最窄列宽 heightForWidth 计卡片区高度。
+        """
+        self.view.resize(1080, 760)
+        self.view.refresh([self._long_title_list(), self.lists[1]])
+        self.view.show()
+        self._settle(120)
+        col = self.view._columns[0]
+        self.assertFalse(col._scroll.verticalScrollBar().isVisible(),
+                         "板底还有空间却出现列内滚动条")
+        self.assertLessEqual(abs(col.height() - col._content_height()), 2,
+                             "列高与内容高度不符")
+        # 内容确实装得下：列高应低于可用高度（板底留白是预期行为）
+        self.assertLess(col.height(), col._expanded_height())
+        self.view.hide()
+
+    def test_column_refits_after_window_grows(self):
+        """小窗时列内滚动、窗口变高后恢复贴合内容并收起滚动条"""
+        self.view.resize(1080, 480)
+        self.view.refresh([self._long_title_list(), self.lists[1]])
+        self.view.show()
+        self._settle(120)
+        col = self.view._columns[0]
+        self.assertTrue(col._scroll.verticalScrollBar().isVisible(),
+                        "小窗内容溢出却没有列内滚动")
+        self.assertLessEqual(abs(col.height() - col._expanded_height()), 2,
+                             "长列没有用满可用高度")
+        self.view.resize(1080, 760)
+        self._settle(120)
+        self.assertFalse(col._scroll.verticalScrollBar().isVisible(),
+                         "窗口变高后滚动条没有消失")
+        self.assertLessEqual(abs(col.height() - col._content_height()), 2)
+        self.view.hide()
+
+    def test_column_scrolls_only_when_content_exceeds_available(self):
+        """内容真的超过可用高度时才出现列内滚动（不多不少）"""
+        long_list = BoardList(title="长列")
+        long_list.cards = [Card(title=f"卡{i}") for i in range(40)]
+        self.view.resize(1080, 560)
+        self.view.refresh([long_list, self.lists[1]])
+        self.view.show()
+        self._settle(120)
+        col = self.view._columns[0]
+        self.assertLessEqual(abs(col.height() - col._expanded_height()), 2,
+                             "内容溢出时列没有用满可用高度")
+        self.assertTrue(col._scroll.verticalScrollBar().isVisible(),
+                        "内容溢出却没有列内滚动")
+        self.view.hide()
+
     # ── 徽章按实际宽度取舍 ────────────────────────────────
 
     def test_meta_badges_shrink_to_card_width(self):
