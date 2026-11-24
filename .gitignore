@@ -10,3 +10,6 @@ smoke_*.png
 .DS_Store
 .zcode/
 .codegraph/
+# 内部评审/计划文档不入库
+docs/code-review-*.md
+docs/*-plan.md
