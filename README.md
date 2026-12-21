@@ -326,7 +326,7 @@ board.json           旧版单看板文件（迁移后不再写入，仅留档�
 
 ## 许可证
 
-本项目本体采用 [MIT 许可证](LICENSE)，版权归 w-PiaoPiao 所有。
+本项目本体采用 [MITNC-1.0（MIT + NO CLAUDE License）](LICENSE)，版权归 w-PiaoPiao 所有。
 
 分发产物内含 Qt / PySide6（LGPLv3）、Python（PSF-2.0）等第三方组件，组件
 清单、源码获取方式与合规安排见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，

@@ -89,7 +89,7 @@ class LicenseDialog(QDialog):
         if kind == "notices":
             return tr("第三方组件与许可声明")
         if kind == "own":
-            return tr("本应用（MIT 许可）")
+            return tr("本应用（MITNC-1.0 许可）")
         return _KNOWN_LABELS.get(kind, name)
 
     def _load(self) -> None:

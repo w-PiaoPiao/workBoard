@@ -67,9 +67,10 @@ class LicenseDialogTest(unittest.TestCase):
         self.assertEqual(self.dlg._list.currentRow(), 0)
 
     def test_first_row_renders_notices(self):
-        self.assertIn("MIT", self.dlg._text.toPlainText())
-        # 第二行是本应用 MIT 许可全文
+        self.assertIn("MITNC-1.0", self.dlg._text.toPlainText())
+        # 第二行是本应用 MITNC-1.0 许可全文
         self.dlg._list.setCurrentRow(1)
+        self.assertIn("MIT + NO CLAUDE License", self.dlg._text.toPlainText())
         self.assertIn("Permission is hereby granted",
                       self.dlg._text.toPlainText())
 
