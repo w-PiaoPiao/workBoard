@@ -112,6 +112,11 @@ class AppController(DialogCoordinatorMixin, SettingsBridgeMixin, RemindersMixin,
         super().__init__()
 
         app = QApplication.instance()
+        if app is not None:
+            # 多屏弹窗定位：所有顶层 QDialog 显示前按主窗此刻实际所在屏显式归位
+            # （不依赖 QWindow.screen() 缓存，见 app/views/dialog_placement.py）
+            from app.views.dialog_placement import install_dialog_placement
+            install_dialog_placement(app)
 
         # ── 数据层（多看板工作区 + 当前看板存储）──────────
         self._workspace = Workspace(AppConfig.DATA_DIR)

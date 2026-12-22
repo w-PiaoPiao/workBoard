@@ -784,13 +784,28 @@ class MainWindow(QWidget):
         AppConfig.save_window_pos(self.pos())
 
     def _restore_position(self) -> bool:
+        """恢复上次桌宠位置；越界则夹回最近的屏幕可用区。
+
+        判屏必须按窗口最终尺寸：此处尚未 set_views()，self.size() 还是未布局的
+        默认尺寸（640×480），用 geometry().center() 判屏会把主屏上的合法位置
+        误判出屏并回退默认位置。存档的是桌宠（折叠态）左上角，故按折叠尺寸
+        构造矩形，再与各屏可用区求交/取最近屏并夹取（部分出屏、外接屏被拔、
+        跨屏布局变化都能落回可见区）。
+        """
         pos = AppConfig.get_window_pos()
-        if pos is not None and isinstance(pos, QPoint):
-            self.move(pos)
-            if QApplication.screenAt(self.geometry().center()) is not None:
-                return True
-            logger.warning("恢复的窗口位置超出屏幕范围，回退默认位置: %s", pos)
-        return False
+        if not (pos is not None and isinstance(pos, QPoint)):
+            return False
+        from app.views.dialog_placement import fit_rect_to_screens
+        size = self._collapsed_size
+        if size.width() <= 0 or size.height() <= 0:
+            size = self.size()
+        avail_rects = [s.availableGeometry() for s in QApplication.screens()]
+        fitted = fit_rect_to_screens(QRect(pos, size), avail_rects)
+        if fitted.topLeft() != pos:
+            logger.warning("恢复的窗口位置超出屏幕范围，已夹回可见区域: %s -> %s",
+                           pos, fitted.topLeft())
+        self.move(fitted.topLeft())
+        return True
 
     def _current_screen(self) -> QScreen | None:
         screen = QApplication.screenAt(self.geometry().center())

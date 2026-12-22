@@ -31,6 +31,10 @@ def main():
     from PySide6.QtWidgets import QApplication
 
     app = QApplication(sys.argv)
+    # 多屏弹窗定位：尽早安装应用级过滤器，连 AppController 之前的启动期
+    # 消息框也能按鼠标所在屏归位（控制器里重复调用是幂等的）。
+    from app.views.dialog_placement import install_dialog_placement
+    install_dialog_placement(app)
 
     from app.config import AppConfig
     from app import i18n

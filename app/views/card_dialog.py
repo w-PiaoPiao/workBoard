@@ -654,14 +654,23 @@ class CardDialog(QDialog):
             w, h = size.width(), size.height()
         else:
             w, h = AppConfig.CARD_DIALOG_WIDTH, AppConfig.CARD_DIALOG_HEIGHT
-        self.resize(*self._clamp_to_screen(w, h))
+        self.resize(*self._clamp_to_screen(w, h, self.parentWidget()))
 
     @staticmethod
-    def _clamp_to_screen(w: int, h: int) -> tuple[int, int]:
-        """夹进屏幕可用区：显示器变小/拔掉外接屏后不留超大窗口"""
-        screen = QApplication.primaryScreen()
-        if screen is not None:
-            avail = screen.availableGeometry()
+    def _clamp_to_screen(w: int, h: int, parent=None) -> tuple[int, int]:
+        """夹进弹窗将要出现的那块屏的可用区（换小屏/拔外接屏后不留超大窗口）
+
+        目标屏按父窗（主窗）此刻实际所在的屏解析，而不是 primaryScreen：
+        副屏比主屏小时，按主屏夹出来的尺寸放不进副屏。无父窗时按鼠标所在屏
+        解析（无鼠标屏信息才退回主屏）。这里先按客户区上限构造；显示时
+        place_dialog 还会按带标题栏/边框的窗框再收一次，保证整窗落在可用区。
+        """
+        from app.views.dialog_placement import target_available_geometry
+        avail = target_available_geometry(parent)
+        if not avail.isValid() or avail.isEmpty():
+            screen = QApplication.primaryScreen()
+            avail = screen.availableGeometry() if screen is not None else None
+        if avail is not None and not avail.isEmpty():
             w = min(w, avail.width())
             h = min(h, avail.height())
         return (max(AppConfig.CARD_DIALOG_MIN_WIDTH, w),
