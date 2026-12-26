@@ -57,7 +57,7 @@ def license_documents() -> list[tuple[Path, str]]:
     """全部可展示的许可文档：[(文件路径, 种类标识)]
 
     种类标识：``notices`` / ``own`` / 文件名去扩展名（如 ``LGPL-3.0``）。
-    顺序：第三方声明 → 本应用 MITNC-1.0 → 各许可全文（LGPL/GPL 优先）。
+    顺序：第三方声明 → 本应用 MITNC-1.1 → 各许可全文（LGPL/GPL 优先）。
     """
     root, bundled = _resolve_root()
     if root is None:

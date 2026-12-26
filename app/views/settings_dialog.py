@@ -401,7 +401,7 @@ class SettingsDialog(QDialog):
         self._license_btn.clicked.connect(self._open_license_dialog)
         self._t_license, self._h_license = self._sec_about.add_row(
             tr("开源许可"),
-            tr("应用本体 MITNC-1.0；内置 Qt / PySide6（LGPL-3.0）等第三方组件"),
+            tr("应用本体 MITNC-1.1；内置 Qt / PySide6（LGPL-3.0）等第三方组件"),
             self._license_btn)
         page.addWidget(self._sec_about)
 
@@ -589,7 +589,7 @@ class SettingsDialog(QDialog):
             f"{app_display_name()}  v{AppConfig.APP_VERSION}\n{tr(_ABOUT_LINE)}")
         self._t_license.setText(tr("开源许可"))
         self._h_license.setText(
-            tr("应用本体 MITNC-1.0；内置 Qt / PySide6（LGPL-3.0）等第三方组件"))
+            tr("应用本体 MITNC-1.1；内置 Qt / PySide6（LGPL-3.0）等第三方组件"))
         self._license_btn.setText(tr("查看许可证…"))
         self._done_btn.setText(tr("完成"))
         # 读屏名与行标题同源：标题刚刷新过，这里补一次同步

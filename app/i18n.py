@@ -601,11 +601,11 @@ _zh_en: dict[str, str] = {
     "导入 Markdown": "Import Markdown",
     # ── 开源许可（设置 → 关于）──
     "开源许可": "Open-source licenses",
-    "应用本体 MITNC-1.0；内置 Qt / PySide6（LGPL-3.0）等第三方组件":
-        "App code is MITNC-1.0; bundles Qt / PySide6 (LGPL-3.0) and other components",
+    "应用本体 MITNC-1.1；内置 Qt / PySide6（LGPL-3.0）等第三方组件":
+        "App code is MITNC-1.1; bundles Qt / PySide6 (LGPL-3.0) and other components",
     "查看许可证…": "View licenses…",
     "第三方组件与许可声明": "Third-party components & license notices",
-    "本应用（MITNC-1.0 许可）": "This app (MITNC-1.0 License)",
+    "本应用（MITNC-1.1 许可）": "This app (MITNC-1.1 License)",
     "未找到许可文件": "License files not found",
     "许可文本与第三方声明随安装包一同分发":
         "License texts and third-party notices ship with the installer",
